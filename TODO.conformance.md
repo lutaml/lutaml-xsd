@@ -1562,3 +1562,28 @@ gates the positional binding in the engine dispatch
   names it — the dynamic EDT check (Element Delegation Table,
   wildcard assessment across type hierarchies). wild068/wild073/
   wild101-104 = the next design round, not patches.
+
+## The 2026-11-30 wave ride: PIN BACK on leptris, ADOPT the rest (2026-11-30)
+
+The upstream wave closed ALL EIGHT of our filings (moxml #585/#587/
+#588/#589/#590/#594 in 0.6.20-0.6.29; lutaml-model #1221/#1222 in
+0.8.188-0.8.195) and shipped ten moxml releases. The ride battery
+EARNED ITS KEEP: the full-latest train (moxml 0.6.29 + model 0.8.195
++ leptris 1.9.456) FAILED the battery — elemT058/elemT071
+(block="restriction" substitution) false-rejected. BISECTED: the
+regression is leptris 1.9.449-456 ALONE (0.6.29 + 0.8.195 + leptris
+1.9.448 = 39/39 ADOPT). Filed leptris-rs#92; the dev Gemfile pins
+leptris 1.9.448.0 until the fix ships.
+
+MEASURE (reconciled): 1.0 = 4669/4696 byte-stable; 1.1 = 5698/6048
+— the wave is CONFORMANCE-NEUTRAL on our ledger (the fixes targeted
+internals the suite surface does not score; cta0001.n01 verified
+engine-direct still silent on 0.6.29). The vc:minVersion roundtrip
+preservation (#1222) verified working on 0.8.195.
+
+PROCESS NOTES: (a) chained ledger:checks RACE their own measure's
+straggler writes — reconcile batch totals before reading ANY
+verdict; (b) pinning a gitignored lockfile by regex gsub CORRUPTED
+it (repeated-match appends) — the clean path is a temporary Gemfile
+pin + rm Gemfile.lock + fresh resolve + Gemfile revert; (c) leptris
+lives at leptris/leptris-rs, not lutaml/leptris.
