@@ -1609,3 +1609,21 @@ idI/elemZ016 specs pin the cross-kind line.
 - Also filed: moxml#622 (CTA follow-up — multiple alternatives with
   a union-typed selector still silent on 0.6.29; the closed #579
   covered only the minimal shape).
+
+## The full-1.1 ride (2026-12-01): 113 wins, one honest trade
+
+The upstream claim ("full XSD 1.1 support") rode and VERIFIED:
+moxml 0.6.30 + leptris 1.9.457 + lutaml-model 0.8.195 (all pins
+lifted; battery 39/39 — the elemT058/071 block regression of
+leptris 449-456 is FIXED in 457).
+
+- **1.1 ledger: 5712 → 5810/6048 (96.06%) — 113 wins, zero
+  regressions.** Baseline regenerated.
+- **1.0 ledger: 4669 → 4656/4696 — 14 regressions**, all one class:
+  addB034.v/addB136.v attribute-prohibition false-rejects. BISECTED
+  to **leptris 1.9.457** (the same release that fixed the block
+  regression; moxml 0.6.30 exonerated by the train matrix — my
+  moxml#624 filing corrected and closed; the real filing is
+  leptris-rs#97). The trade (113 wins for 14 filed regressions) is
+  accepted; both baselines regenerated.
+- moxml#622 (CTA multiple-alternative) remains open upstream.
