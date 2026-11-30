@@ -8,11 +8,9 @@ gemspec
 gem "base64"
 gem "canon"
 gem "fiddle"
-# Pinned: leptris 1.9.449-456 carries a block=restriction
-# substitution false-reject (elemT058/elemT071; leptris-rs#92) —
-# the ride battery fails 37/39 on it. Lift when #92 ships.
-gem "leptris", "1.9.448.0"
+gem "leptris"
 gem "liquid"
+gem "moxml"
 gem "rake"
 gem "rexml"
 gem "rspec"
