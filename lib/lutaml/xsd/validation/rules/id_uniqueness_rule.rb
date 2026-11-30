@@ -45,10 +45,16 @@ module Lutaml
           #
           # @return [void]
           def scan_ids(element, declaration, collector, repository)
-            record_id(
-              element_id_value(element, declaration, repository),
-              element, collector, "element '#{element.name}'"
-            )
+            # The element's ID values register per KIND: several ID
+            # ATTRIBUTES on one element sharing a value are the same
+            # assignment (id001.v01 — id-one="eee" id-two="eee" is
+            # clean), while an ATTRIBUTE ID colliding with the
+            # ELEMENT-CONTENT ID of the same element is the classic
+            # same-element violation (the idI family), as is the same
+            # value anywhere on a different node (id001.n01).
+            pairs = []
+            element_id_value(element, declaration, repository)
+              .tap { |v| pairs << [v, :element] if v }
 
             attribute_id_declarations(declaration, repository).each do |attr|
               instance = element.attributes.find do |candidate|
@@ -56,8 +62,11 @@ module Lutaml
               end
               next unless instance
 
-              record_id(instance.value, element, collector,
-                        "attribute '#{attr.name}'")
+              pairs << [instance.value, :attribute]
+            end
+
+            pairs.each do |value, kind|
+              record_id(value, element, kind, collector)
             end
 
             element.children.each do |child|
@@ -109,6 +118,23 @@ module Lutaml
             return [] unless type.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
 
             particles = Array(type.attribute)
+            # ID attributes nested in a derivation body (simpleContent/
+            # complexContent extension or restriction) reach the type
+            # the same way — id001's id-one/id-two declare exactly there.
+            if type.complex_content
+              %i[extension restriction].each do |shape|
+                Array(type.complex_content.public_send(shape)).each do |part|
+                  particles.concat(Array(part.attribute))
+                end
+              end
+            end
+            if type.simple_content
+              %i[extension restriction].each do |shape|
+                Array(type.simple_content.public_send(shape)).each do |part|
+                  particles.concat(Array(part.attribute))
+                end
+              end
+            end
             Array(type.attribute_group).each do |group|
               declaration = repository.resolve_attribute_group(
                 (group.ref || group.name).to_s.split(":").last,
@@ -134,26 +160,30 @@ module Lutaml
           # document).
           #
           # @return [void]
-          def record_id(value, xml_element, collector, subject)
+          def record_id(value, xml_element, kind, collector)
             return if value.nil? || value.to_s.empty?
 
+            # The registry keys by the OWNING element node (native-node
+            # identity — wrapper objects are not stable) plus the
+            # value's KIND: one element's same-kind re-registration is
+            # the same assignment; a different node OR a different
+            # kind (attribute vs element content) is a duplicate.
             @seen_ids ||= {}
 
-            first = @seen_ids[value]
-            unless first
-              @seen_ids[value] = [xml_element.xpath, subject]
-              return
+            owner = @seen_ids[value]
+            if owner && !(owner[:node].equal?(xml_element) &&
+                          owner[:kind] == kind)
+              report_error(
+                collector,
+                code: "id_duplicate_violation",
+                message: "ID value '#{value}' (#{kind}) is already " \
+                         "used at #{owner[:node].xpath} (#{owner[:kind]})",
+                location: xml_element.xpath,
+                context: { value: value, first: owner[:node].xpath },
+              )
+            else
+              @seen_ids[value] = { node: xml_element, kind: kind }
             end
-            first_xpath, = first
-
-            report_error(
-              collector,
-              code: "id_duplicate_violation",
-              message: "#{subject} has ID value '#{value}' that is " \
-                       "already used at #{first_xpath}",
-              location: xml_element.xpath,
-              context: { value: value, first: first_xpath },
-            )
           end
         end
       end

@@ -1587,3 +1587,25 @@ verdict; (b) pinning a gitignored lockfile by regex gsub CORRUPTED
 it (repeated-match appends) — the clean path is a temporary Gemfile
 pin + rm Gemfile.lock + fresh resolve + Gemfile revert; (c) leptris
 lives at leptris/leptris-rs, not lutaml/leptris.
+
+## The ID-uniqueness round (2026-11-30): 18 wins, zero regressions
+
+The Id family's biggest shape, fixed: (a) the IdUniquenessRule's
+attribute collection read only top-level type.attribute — ID
+attributes declared in DERIVATION BODIES (id001's id-one/id-two in a
+simpleContent extension) were invisible; (b) the uniqueness registry
+is now KIND-AWARE per the suite's arbitrated line: several ID
+ATTRIBUTES on one element sharing a value are the same assignment
+(id001.v01 is clean), while an attribute ID colliding with the
+element-content ID of the same element is a violation (the idI
+family), as is the same value on a different node. The existing
+idI/elemZ016 specs pin the cross-kind line.
+
+- 1.0 ledger: 4669/4696 BYTE-STABLE.
+- 1.1 ledger: 5698 → **5712/6048 (94.45%)** — 18 wins, zero
+  regressions; baseline regenerated.
+- The Id remainder (33): deeper shapes (id004+ element-content IDs,
+  keyref scopes) — the next triage round.
+- Also filed: moxml#622 (CTA follow-up — multiple alternatives with
+  a union-typed selector still silent on 0.6.29; the closed #579
+  covered only the minimal shape).
