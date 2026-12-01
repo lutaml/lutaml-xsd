@@ -2,6 +2,7 @@
 
 require "json"
 require "fileutils"
+require_relative "w3c_suite"
 
 module Lutaml
   module Xsd
@@ -74,6 +75,19 @@ module Lutaml
           excluded = batches.values.flat_map { |b| b["excluded"] }.sort
           passed = batches.values.sum { |b| b["passed"] }
           total = batches.values.sum { |b| b["total"] }
+          # A mixed/raced batch dir (stale files from a prior measure,
+          # or batches summed against a different case enumeration)
+          # showed up as duplicate failure entries and totals off the
+          # live case count — the committed baselines carried phantom
+          # wins for whole families this way. Refuse to write one.
+          dupes = failures.group_by(&:itself).select { |_, v| v.size > 1 }
+          expected_total = Conformance::W3CSuite.cases(version).size
+          if dupes.any? || total != expected_total
+            raise "batch dir for #{version} is not coherent: " \
+                  "#{dupes.size} duplicate failure names, " \
+                  "total #{total} != #{expected_total} live cases. " \
+                  "Clean the batch dir and re-run the measure."
+          end
           snapshot = {
             "provenance" => {
               "generated" => Time.now.utc.strftime("%Y-%m-%d"),

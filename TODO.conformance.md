@@ -1653,3 +1653,56 @@ starting with Simple (7/7 FIXED, three semantics):
   1.1: 5810 → **5817/6048 (96.19%)** — both baselines regenerated.
 - The our-stack surface continues: Zone 6, VC 6, PDecimal 5,
   Id 33, Override wiring 20, the EDT design round 16.
+
+## The Zone family round + the ledger-correction (2026-12-01)
+
+Zone 6/6 FIXED (keyref value-space equality + temporal enumeration
+membership — three semantics):
+
+- **Derived durations join the duration family**: value_space_family
+  resolves xs:yearMonthDuration/xs:dayTimeDuration (XSD 1.1 duration
+  derivatives — the Zone keyref fields declare them), so P28M ≡
+  P2Y4M and P1DT5H ≡ PT29H0M0.000S match as DurationKeys
+  (months+seconds, Appendix E) — zone301/zone302.
+- **Keyref instant keys for temporal fields**: value_key maps
+  :temporal fields to DateTime instants (time-of-day modulo 24h for
+  xs:time), so 05:00:00+05:00 ≡ 00:00:00Z ≡ 24:00:00Z as keyref
+  keys (zone206) — IdentityConstraintsRule now includes ValueSpace.
+- **Temporal enumeration membership by calendar key**: the
+  matcher (previously DateTime.parse-only — gYearMonth does not
+  parse) compares facet_key(:temporal) pairs gated on the temporal
+  domain: 0000-06+00:00 ≡ 0000-06Z and the year-zero sign
+  -0000-02 ≡ 0000-02 (zone202).
+
+### The ledger correction: phantom wins unwound
+
+The committed baselines from the 2026-11-26 ride onward were
+generated from raced batch dirs and carried DUPLICATE failure
+entries (1.1: 231 entries/186 unique; 1.0: 38/28). The duplicate
+arithmetic overstated `passed` AND hid whole families: idIDREF 29,
+XmlVersions 11-13 and openContent 9 were recorded as ride-era wins
+but NEVER passed on any train — idIDREF's IBM schemas are UTF-16
+(no engine tier parses them; the ride train fails the same parse
+today), XmlVersions are XML 1.1 documents, openContent is the
+mode="suffix" lane (moxml#625 still open). archaeology: the last
+COHERENT ledger is the saxon+ibm activation commit (7856e87, 487
+unique); every later one carries duplicates.
+
+- **1.0: 4659/4696** (37 unique failures — 9 surface now vs the
+  corrupt set: attZ001/002 prohibited-attribute+anyAttribute,
+  attP031, idL038/048/082/085/088, stE069 fixed+union-gYearMonth;
+  verified failing at the pre-Simple commit — pre-existing train
+  drift, not Simple-round damage).
+- **1.1: 5767/6048 (95.36%)** (281 unique failures — Zone 0).
+- Guard added: ledger:generate refuses incoherent batch dirs
+  (duplicate failure names, totals off the live case count).
+- The measure's batch children now pin the bundler env explicitly.
+- Queue additions: UTF-16 schema/instance support (idIDREF 27+,
+  engine-parse gap — candidate upstream filing), XML 1.1 document
+  parsing (XmlVersions 11), attZ prohibited-attribute family,
+  idL08x identity shapes, stE069 (fixed + union gYearMonth),
+  plus the carried our-stack surface: VC 6, PDecimal 5, Id 33,
+  Override wiring 20, the EDT design round 16.
+- Pending ride: moxml 0.6.31 (2026-12-01) + lutaml-model 0.8.196
+  are published; both read 1.0-neutral (identical failure profile);
+  the battery gates the adoption.

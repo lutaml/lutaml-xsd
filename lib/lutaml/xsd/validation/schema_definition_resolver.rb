@@ -357,6 +357,11 @@ module Lutaml
                      :float
                    elsif local_name.to_s == "boolean"
                      :boolean
+                   elsif %w[duration yearMonthDuration dayTimeDuration].include?(local_name.to_s)
+                     :duration
+                   elsif %w[date dateTime time gYear gYearMonth gMonth
+                            gMonthDay gDay].include?(local_name.to_s)
+                     :temporal
                    elsif NUMERIC_BUILTINS.include?(local_name.to_s)
                      :decimal
                    end

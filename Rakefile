@@ -156,10 +156,19 @@ namespace :conformance do
       offsets = Queue.new
       (0...total).step(batch) { |offset| offsets << offset }
       statuses = Queue.new
+      # The batch child MUST ride the lockfile train: plain RbConfig.ruby
+      # resolves the system gem set, which drifts ahead of the Gemfile
+      # (a 0.6.31/0.8.196 measure read ~95 1.1 regressions off-train).
+      # RUBYOPT -rbundler/setup pins the child to this Gemfile.
+      child_env = {
+        "RUBYOPT" => "-rbundler/setup",
+        "BUNDLE_GEMFILE" => File.join(__dir__, "Gemfile"),
+      }
       workers = Array.new([jobs, 1].max) do
         Thread.new do
           while (offset = offsets.pop(true))
             ok = system(
+              child_env,
               RbConfig.ruby, "-Ilib", "-e",
               "require 'lutaml/xsd'; " \
               "require 'lutaml/xsd/conformance/w3c_suite'; " \
@@ -180,8 +189,9 @@ namespace :conformance do
         end
       end
       workers.each(&:join)
-      puts "batches (#{jobs} jobs): #{statuses.size}" \
-           " — #{statuses.map { |s| s.split(': ').first }.sort.join(', ')}"
+      drained = Array.new(statuses.size) { statuses.pop(true) }
+      puts "batches (#{jobs} jobs): #{drained.size}" \
+           " — #{drained.map { |s| s.split(': ').first }.sort.join(', ')}"
     end
   end
 end
