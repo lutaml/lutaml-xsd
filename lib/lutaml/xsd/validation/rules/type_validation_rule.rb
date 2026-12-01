@@ -1287,7 +1287,8 @@ module Lutaml
             # Appendix E membership is by VALUE: timezone-shifted
             # lexical forms of the same instant are members (the #27
             # reading — "+00:00" equals "Z").
-            return if temporal_enumeration_match?(allowed_values, value)
+            return if temporal_enumeration_match?(allowed_values, value,
+                                                  restriction.base)
             # Numeric membership is by VALUE too: 9.9900e0 ≡ 9.99 in
             # the double space (simple022).
             return if numeric_enumeration_match?(allowed_values, value,
@@ -1326,27 +1327,23 @@ module Lutaml
             end
           end
 
-          # Instant-equality membership for temporal enumerations: both
-          # sides must parse as date-times and denote the same instant
-          # (timezone-shifted spellings are members). Unparseable forms
+          # Calendar-key membership for temporal enumerations: both
+          # sides compare by their temporal facet keys, so timezone
+          # shifts (0000-06+00:00 = 0000-06Z) and the year-zero sign
+          # (-0000-02 = 0000-02) denote the same value. Keyless forms
           # never match — the string compare stays authoritative.
           #
           # @return [Boolean]
-          def temporal_enumeration_match?(allowed_values, value)
-            require "date"
-            instant = parse_instant(value)
-            return false unless instant
+          def temporal_enumeration_match?(allowed_values, value, base)
+            return false unless range_domain(base) == :temporal
+
+            key = facet_key(value, :temporal)
+            return false if key.nil?
 
             allowed_values.any? do |allowed|
-              parse_instant(allowed) == instant
+              allowed_key = facet_key(allowed, :temporal)
+              !allowed_key.nil? && allowed_key == key
             end
-          end
-
-          # @return [DateTime, nil]
-          def parse_instant(text)
-            DateTime.parse(text.to_s)
-          rescue StandardError
-            nil
           end
 
           # Validate list type

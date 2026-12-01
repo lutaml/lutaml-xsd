@@ -1,27 +1,25 @@
 {
   "provenance": {
     "generated": "2026-12-01",
-    "git": "c38c46d"
+    "git": "dec3177"
   },
-  "passed": 4658,
+  "passed": 4659,
   "total": 4696,
   "failures": [
     "Additional_w3c/addB034/addB034.v",
-    "Additional_w3c/addB034/addB034.v",
-    "Additional_w3c/addB034/addB034.v",
-    "Additional_w3c/addB034/addB034.v",
-    "Additional_w3c/addB034/addB034.v",
-    "Additional_w3c/addB034/addB034.v",
     "Additional_w3c/addB136/addB136.v",
-    "Additional_w3c/addB136/addB136.v",
-    "Additional_w3c/addB136/addB136.v",
-    "Additional_w3c/addB136/addB136.v",
-    "Additional_w3c/addB136/addB136.v",
-    "Additional_w3c/addB136/addB136.v",
+    "Attribute_w3c/attP031/attP031.i",
+    "Attribute_w3c/attZ002/attZ002.v",
+    "Attribute_w3c/attZ015/attZ015.v",
     "DataTypes_w3c/dateTime011_2008/dateTime011_2008.i",
     "DataTypes_w3c/double018_1956/double018_1956.i",
     "DataTypes_w3c/float018_1917/float018_1917.i",
     "DataTypes_w3c/gMonth_pattern001_1274/gMonth_pattern001_1274.v",
+    "IdentityConstraint_w3c/idL038/idL038.v",
+    "IdentityConstraint_w3c/idL048/idL048.v",
+    "IdentityConstraint_w3c/idL082/idL082.v",
+    "IdentityConstraint_w3c/idL085/idL085.i",
+    "IdentityConstraint_w3c/idL088/idL088.v",
     "Particles_w3c/particlesZ001/particlesZ001.i",
     "Regex_w3c/reJ11/reJ11.i",
     "Regex_w3c/reJ13/reJ13.i",
@@ -43,7 +41,8 @@
     "Regex_w3c/reT51/reT51.v",
     "Regex_w3c/reT63/reT63.i",
     "Regex_w3c/reT84/reT84.i",
-    "Regex_w3c/reU6/reU6.i"
+    "Regex_w3c/reU6/reU6.i",
+    "SimpleType_w3c/stE069/stE069.v"
   ],
   "excluded": []
 }

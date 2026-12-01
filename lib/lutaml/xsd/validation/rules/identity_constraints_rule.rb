@@ -16,6 +16,8 @@ module Lutaml
         # itself; cross-element keyref scopes and recursive selector depth
         # are backlog items (TODO.conformance.md).
         class IdentityConstraintsRule < ValidationRule
+          include ValueSpace
+
           # A tagged identity value: equality requires BOTH the
           # value-space family and the value to match, so disjoint
           # primitives (float vs decimal, boolean vs numeric) never
@@ -283,6 +285,18 @@ module Lutaml
               ValueKey.new(:float, raw.to_s.strip.to_f)
             when :boolean
               boolean_key(raw)
+            when :temporal
+              require "date"
+              # Instant equality for TIME fields: timezone shifts and
+              # the 24:00 rollover denote the same time-of-day (the
+              # Zone family: 05:00:00+05:00 = 00:00:00Z = 24:00:00Z).
+              instant = DateTime.parse(raw.to_s.strip)
+              key = declared_local == "time" ? (instant - DateTime.parse("2000-01-01T00:00:00+00:00")) % 1 : instant
+              ValueKey.new(:temporal, key)
+            when :duration
+              # Duration equality: P28M = P2Y4M (months+seconds keys).
+              key = duration_key(raw.to_s.strip)
+              key ? ValueKey.new(:duration, key) : raw
             else
               raw
             end
