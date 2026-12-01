@@ -28,6 +28,48 @@ module Lutaml
           "max_exclusive" => ->(v, b) { sign_ok?(v, b, &:negative?) },
         }.freeze
 
+        # The digit layout of an exponent-normalized decimal lexical:
+        # [total_digits, fraction_digits]. Leading zeros never count
+        # (0.001 → 1), trailing fractional zeros do (200.00 → 5, the
+        # XSD canonical reading). nil when the text is not a decimal.
+        #
+        # @return [Array(Integer, Integer), nil]
+        def decimal_digit_layout(value)
+          text = value.to_s.strip
+          match = text.match(/\A[+-]?(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?\z/)
+          return nil unless match
+          return nil unless match[1]&.match?(/\d/) || match[2]&.match?(/\d/)
+
+          int_digits = match[1] || ""
+          frac_digits = match[2] || ""
+          exp = (match[3] || "").to_i
+          if exp.positive?
+            moved = frac_digits.slice(0, exp) || ""
+            int_digits += moved
+            frac_digits = frac_digits.slice(exp..) || ""
+          elsif exp.negative?
+            take = exp.abs
+            if int_digits.length <= take
+              frac_digits = ("0" * (take - int_digits.length)) +
+                int_digits + frac_digits
+              int_digits = ""
+            else
+              moved = int_digits.slice(take..) || ""
+              int_digits = int_digits.slice(0, take) || ""
+              frac_digits = moved + frac_digits
+            end
+          end
+          # Zero canonicalizes to a single digit (0.000000 is not six);
+          # leading zeros never count (1.234e-20 → 4).
+          all_digits = int_digits + frac_digits
+          total = if all_digits.match?(/\A0*\z/)
+                    1
+                  else
+                    all_digits.sub(/\A0+/, "").count("0-9")
+                  end
+          [total, frac_digits.length]
+        end
+
         # @api private
         INTEGER_LEXICAL = /\A[+-]?\d+\z/
         DATE_LEXICAL = /\A(-?\d{4,})-(\d{2})-(\d{2})\z/
@@ -74,6 +116,7 @@ module Lutaml
         BUILTIN_ANCESTORS = {
           "anyType" => [].freeze,
           "anySimpleType" => %w[anyType].freeze,
+          "precisionDecimal" => %w[anySimpleType anyType].freeze,
           "string" => %w[anySimpleType anyType].freeze,
           "normalizedString" => %w[string anySimpleType anyType].freeze,
           "token" => %w[normalizedString string anySimpleType anyType].freeze,
@@ -104,6 +147,8 @@ module Lutaml
           "float" => %w[anySimpleType anyType].freeze,
           "double" => %w[anySimpleType anyType].freeze,
           "duration" => %w[anySimpleType anyType].freeze,
+          "yearMonthDuration" => %w[duration anySimpleType anyType].freeze,
+          "dayTimeDuration" => %w[duration anySimpleType anyType].freeze,
           "dateTime" => %w[anySimpleType anyType].freeze,
           "time" => %w[anySimpleType anyType].freeze,
           "date" => %w[anySimpleType anyType].freeze,
@@ -247,6 +292,14 @@ module Lutaml
         # @return [Boolean, nil]
         def lexical_answer(type_name, value)
           prefix, local = type_name.to_s.split(":", 2)
+          # An unprefixed builtin name is a builtin reference: IBM-style
+          # schemas bind the default xmlns to the XSD namespace, so
+          # restriction bases and union members carry no prefix
+          # (d3_3_4v17 memberTypes="precisionDecimal string").
+          if local.nil? && BUILTIN_ANCESTORS.key?(prefix)
+            local = prefix
+            prefix = BUILTIN_PREFIXES.first
+          end
           return nil unless local && BUILTIN_PREFIXES.include?(prefix)
 
           case local
@@ -264,11 +317,58 @@ module Lutaml
             calendar_lexical_valid?(local, value)
           when "duration"
             duration_valid?(value)
+          when "yearMonthDuration"
+            # XSD 1.1 §3.4.26: months only (P12Y34M13D carries days).
+            match = value.to_s.strip.match(/\A-?P(?:(\d+)Y)?(?:(\d+)M)?\z/)
+            !(match.nil? || (match[1].nil? && match[2].nil?))
+          when "dayTimeDuration"
+            # XSD 1.1 §3.4.27: days/time only, at least one component
+            # (P45M carries months; bare PT is empty).
+            match = value.to_s.strip.match(
+              /\A-?P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(?:\d+(?:\.\d*)?|\.\d+)S)?)?\z/,
+            )
+            return false unless match
+
+            !(match[1].nil? && match[2].nil? && match[3].nil? &&
+              match[4].nil?)
+          when "precisionDecimal"
+            precision_decimal_valid?(value)
           when "base64Binary"
             base64_valid?(value)
           when "QName"
             qname_valid?(value)
           end
+        end
+
+        # precisionDecimal (XSD 1.1 §3.3.4): the decimal lexicals plus
+        # the special values INF, -INF and NaN (sign-optional).
+        #
+        # @return [Boolean]
+        def precision_decimal_valid?(value)
+          text = value.to_s.strip
+          return true if text.match?(/\A[-+]?(INF|NaN)\z/)
+
+          text.match?(/\A[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\z/)
+        end
+
+        # Arbitrary-precision key for precisionDecimal comparisons:
+        # Float rounds -4.999999999999999999999 to exactly -5.0, which
+        # minExclusive='-5' wrongly rejects (pdecimal003). NaN has no
+        # key (incomparable — range facets never hold).
+        #
+        # @return [BigDecimal, nil]
+        def big_decimal_key(value)
+          require "bigdecimal"
+          text = value.to_s.strip
+          if text.match?(/\A\+?INF\z/)
+            return BigDecimal("Infinity")
+          elsif text == "-INF"
+            return BigDecimal("-Infinity")
+          end
+
+          BigDecimal(text)
+        rescue ArgumentError, TypeError
+          nil
         end
 
         def integer_valid?(local, value)

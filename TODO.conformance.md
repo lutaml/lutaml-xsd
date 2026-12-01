@@ -1706,3 +1706,47 @@ unique); every later one carries duplicates.
 - Pending ride: moxml 0.6.31 (2026-12-01) + lutaml-model 0.8.196
   are published; both read 1.0-neutral (identical failure profile);
   the battery gates the adoption.
+
+## The VC + PDecimal round (2026-12-01)
+
+15 wins, ZERO regressions (1.1: 5767 → **5784/6048 = 95.62%**;
+1.0 byte-stable 4659/4696). Five semantics:
+
+- **Document-level conditional inclusion** (§4.2): VersionInclusion
+  filters a repository's root documents whose vc:minVersion/vc:
+  maxVersion condition fails (vc006's maxVersion="0.9" drops the
+  document AND its include directives — the root is undeclared).
+  Component-level vc:* (typeAvailable/typeUnavailable/facet*)
+  remains MODEL-GATED: Attribute/Element declarations do not map
+  the vc namespace — filed lutaml-model#1281 (with the
+  minScale/maxScale gap).
+- **precisionDecimal enters the value spaces**: lexical (decimal
+  forms + INF/+INF/-INF/NaN), NUMERIC_BUILTINS + BUILTIN_ANCESTORS
+  (the :decimal family), attribute range/enumeration compare
+  arbitrary-precision via BigDecimal keys (Float rounds
+  -4.999999999999999999999 to exactly -5.0 — pdecimal003/005;
+  -0.0 ≡ 0.0, 1e0 ≡ 1.0 in enumerations — pdecimal006), and
+  pattern facets apply the collapse whitespace first (pdecimal007).
+- **Unprefixed builtin names are builtin references**: IBM-style
+  schemas bind the default xmlns to the XSD namespace —
+  lexical_answer canonicalizes unprefixed builtin names (v17's
+  memberTypes="precisionDecimal string"), still deferring
+  non-builtin names to the engine.
+- **totalDigits/fractionDigits facets landed** (the facets/
+  registry was orphaned, nothing consumed it): exponent-normalized
+  digit layout — leading zeros never count (1.234e-20 → 4),
+  trailing fractional zeros do (200.00 → 5, 0.000000 → 1);
+  ii01a's -899.990e2 → 6 digits past totalDigits=5.
+- **1.1 duration derivative lexicals** (yearMonthDuration/
+  dayTimeDuration): months-only / days+time-only patterns answer
+  in our own table (d3_4_26/27ii06: P12Y34M13D carries days,
+  --P45Y23M is a double-minus); the INLINE union member branch
+  now gates the base lexical FIRST, excluding only that member
+  (idK015: 'small' fails positiveInteger but matches NMTOKEN).
+
+Side wins from the same semantics: CTA 3 (cta0018/0019/0022),
+allGroup s3_3_6v04, dateTimeStamp d3_4_28v04,
+restrictionOfComplexTypes s3_4_6v04. MODEL-GATED remainder:
+vc011/012/014/021/022 (component vc:*) + d3_3_4ii01bi
+(minScale/maxScale) — all filed as lutaml-model#1281; they ride
+when it ships.

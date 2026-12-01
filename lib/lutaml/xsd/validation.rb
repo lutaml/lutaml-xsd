@@ -15,6 +15,7 @@ module Lutaml
       autoload :SchemaLocationHints,
                "lutaml/xsd/validation/schema_location_hints"
       autoload :ValueSpace, "lutaml/xsd/validation/value_space"
+      autoload :VersionInclusion, "lutaml/xsd/validation/version_inclusion"
       autoload :WildcardScope, "lutaml/xsd/validation/wildcard_scope"
       autoload :XmlBuiltins, "lutaml/xsd/validation/xml_builtins"
     end
