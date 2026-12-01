@@ -950,13 +950,53 @@ module Lutaml
           # @return [Array<Hash>] every violated facet (first wins)
           def facet_violations(value, restriction, repository, depth)
             violations = []
-            violations << enumeration_violation(value, restriction)
-            violations << pattern_violation(value, restriction)
+            violations << enumeration_violation(value, restriction,
+                                                repository)
+            violations << pattern_violation(value, restriction, repository)
             unless forbidden_length_base?(restriction, repository, depth)
               violations << length_violation(value, restriction)
             end
-            violations << range_violation(value, restriction)
+            violations << range_violation(value, restriction, repository)
+            violations << digits_violation(value, restriction)
             violations.compact
+          end
+
+          # Digit-family facets on decimal lexicals: totalDigits bounds
+          # the normalized significant digits, fractionDigits the scale
+          # (ii01a: -899.990e2 normalizes to 89999.0 — 6 digits past
+          # totalDigits=5; ii01b: -63e-4 normalizes to 0.0063 — scale 4
+          # past maxScale=3).
+          #
+          # @return [Hash, nil]
+          def digits_violation(value, restriction)
+            layout = decimal_digit_layout(value)
+            return nil unless layout
+
+            total, frac = layout
+            total_limit = Array(restriction.total_digits).first
+            if total_limit && total > total_limit.value.to_i
+              return {
+                code: "attribute_digits_violation",
+                message: "has value '#{value}' with #{total} digits, " \
+                         "violating totalDigits='#{total_limit.value}'",
+                context: { value: value, facet: "totalDigits",
+                           bound: total_limit.value },
+              }
+            end
+
+            frac_limit = Array(restriction.fraction_digits).first
+            if frac_limit && frac > frac_limit.value.to_i
+              return {
+                code: "attribute_digits_violation",
+                message: "has value '#{value}' with #{frac} fractional " \
+                         "digits, violating " \
+                         "fractionDigits='#{frac_limit.value}'",
+                context: { value: value, facet: "fractionDigits",
+                           bound: frac_limit.value },
+              }
+            end
+
+            nil
           end
 
           def forbidden_length_base?(restriction, repository, depth)
@@ -978,7 +1018,7 @@ module Lutaml
                                    depth + 1)
           end
 
-          def enumeration_violation(value, restriction)
+          def enumeration_violation(value, restriction, repository)
             allowed = Array(restriction.enumeration).map(&:value)
             return nil if allowed.empty? || allowed.include?(value)
 
@@ -994,6 +1034,15 @@ module Lutaml
             end
             return nil if instant && allowed.any? do |candidate|
               parse_candidate_instant(candidate) == instant
+            end
+
+            # precisionDecimal membership is by VALUE too: -0.0 ≡ 0.0,
+            # 1e0 ≡ 1.0 in the arbitrary-precision space (pdecimal006).
+            if precision_decimal_base?(restriction, repository)
+              key = big_decimal_key(value)
+              return nil if key && allowed.any? do |candidate|
+                big_decimal_key(candidate) == key
+              end
             end
 
             {
@@ -1012,10 +1061,18 @@ module Lutaml
             nil
           end
 
-          def pattern_violation(value, restriction)
+          def pattern_violation(value, restriction, repository)
             patterns = Array(restriction.pattern)
             return nil if patterns.empty?
 
+            # precisionDecimal's whiteSpace facet is collapse — the
+            # pattern matches the normalized lexical (pdecimal007:
+            # " NaN " collapses to "NaN").
+            candidate = if precision_decimal_base?(restriction, repository)
+                          value.to_s.strip.split(/\s+/).join(" ")
+                        else
+                          value.to_s
+                        end
             # Pattern facets on one restriction step are alternatives
             # (XSD Part 2 §4.3.4.4) — p16.
             compiled = patterns.filter_map do |pattern|
@@ -1027,7 +1084,7 @@ module Lutaml
               end
             end
             return nil if compiled.empty?
-            return nil if compiled.any? { |(_, regex)| value.match?(regex) }
+            return nil if compiled.any? { |(_, regex)| candidate.match?(regex) }
 
             pattern_value = compiled.map(&:first).join(" | ")
             {
@@ -1065,18 +1122,25 @@ module Lutaml
             }
           end
 
-          def range_violation(value, restriction)
+          def range_violation(value, restriction, repository)
             # nil domain (plain numeric/unknown bases) compares
             # numerically via facet_key's fallback, mirroring the
-            # element-side range check.
-            domain = range_domain(restriction.base)
+            # element-side range check. A precisionDecimal base chain
+            # compares arbitrary-precision (pdecimal003: Float rounds
+            # -4.999999999999999999999 to exactly -5.0).
+            key_of = if precision_decimal_base?(restriction, repository)
+                       method(:big_decimal_key)
+                     else
+                       domain = range_domain(restriction.base)
+                       ->(v) { facet_key(v, domain) }
+                     end
             RANGE_FACETS.each do |facet, compare|
               facet_values = Array(restriction.public_send(facet))
               next if facet_values.empty?
 
               bound = facet_values.first.value
-              value_key = facet_key(value, domain)
-              bound_key = facet_key(bound, domain)
+              value_key = key_of.call(value)
+              bound_key = key_of.call(bound)
               next unless value_key && bound_key
               next if compare.call(value_key, bound_key)
 
@@ -1088,6 +1152,30 @@ module Lutaml
               }
             end
             nil
+          end
+
+          # Whether the restriction's base chain reaches
+          # xs:precisionDecimal (the value space whose comparisons need
+          # arbitrary precision).
+          #
+          # @return [Boolean]
+          def precision_decimal_base?(restriction, repository, depth = 0)
+            return false if depth > 6
+
+            base = restriction.base.to_s
+            return false unless base.match?(/\S/)
+
+            local = base.split(":").last
+            return true if local == "precisionDecimal"
+
+            named = repository&.resolve_named_type(local)
+            return false unless simple_type_model?(named)
+
+            named_restriction = named.restriction
+            return false unless named_restriction
+
+            precision_decimal_base?(named_restriction, repository,
+                                    depth + 1)
           end
 
           # Validate no unexpected attributes

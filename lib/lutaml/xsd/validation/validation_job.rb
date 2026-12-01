@@ -55,7 +55,9 @@ module Lutaml
             )
             repository = hinted if hinted
           end
-          @repository = repository
+          @repository = VersionInclusion.filtered(
+            repository, config&.schema_version
+          )
           @rule_registry = rule_registry
           @config = config
           @result_collector = ResultCollector.new(config)

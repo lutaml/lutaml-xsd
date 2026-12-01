@@ -51,8 +51,18 @@ RSpec.describe Lutaml::Xsd::Validation::ValueSpace do
       end
     end
 
-    it "defers unprefixed type references to the engine" do
-      expect(described_class.lexical_answer("date", "1999-02-29")).to be_nil
+    it "answers an unprefixed builtin name in the builtin space" do
+      # IBM-style schemas bind the default xmlns to the XSD namespace,
+      # so restriction bases and union members carry no prefix
+      # (d3_3_4v17 memberTypes="precisionDecimal string").
+      expect(described_class.lexical_answer("date", "1999-02-19")).to be(true)
+      expect(described_class.lexical_answer("precisionDecimal", "INF"))
+        .to be(true)
+    end
+
+    it "defers unprefixed non-builtin type references to the engine" do
+      expect(described_class.lexical_answer("widget", "1999-02-29"))
+        .to be_nil
     end
 
     it "defers non-XSD namespaces to the engine" do

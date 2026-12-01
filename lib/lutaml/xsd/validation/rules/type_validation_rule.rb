@@ -1062,6 +1062,47 @@ module Lutaml
             validate_range_facets(value, restriction, xml_element, collector)
             validate_enumeration_facets(value, restriction, xml_element,
                                         collector)
+            validate_digits_facets(value, restriction, xml_element, collector)
+          end
+
+          # Digit-family facets on decimal lexicals: totalDigits bounds
+          # the normalized significant digits, fractionDigits the scale
+          # (ii01a: -899.990e2 normalizes to 89999.0 — 6 digits past
+          # totalDigits=5; ii01b: -63e-4 normalizes to 0.0063 — scale 4
+          # past maxScale=3).
+          #
+          # @return [void]
+          def validate_digits_facets(value, restriction, xml_element,
+                                     collector)
+            layout = decimal_digit_layout(value)
+            return unless layout
+
+            total, frac = layout
+            total_limit = Array(restriction.total_digits).first
+            if total_limit && total > total_limit.value.to_i
+              report_error(
+                collector,
+                code: "total_digits_violation",
+                message: "Value '#{value}' has #{total} digits, " \
+                         "violating totalDigits='#{total_limit.value}'",
+                location: xml_element.xpath,
+                context: { value: value, facet: "totalDigits",
+                           bound: total_limit.value },
+              )
+            end
+            frac_limit = Array(restriction.fraction_digits).first
+            if frac_limit && frac > frac_limit.value.to_i
+              report_error(
+                collector,
+                code: "fraction_digits_violation",
+                message: "Value '#{value}' has #{frac} fractional " \
+                         "digits, violating " \
+                         "fractionDigits='#{frac_limit.value}'",
+                location: xml_element.xpath,
+                context: { value: value, facet: "fractionDigits",
+                           bound: frac_limit.value },
+              )
+            end
           end
 
           # Validate pattern facets
@@ -1434,6 +1475,16 @@ module Lutaml
                     )
                   member_value = value.to_s.gsub(/\s+/, " ").strip
                 end
+                # The inline restriction's own facets never re-check the
+                # base lexical: gate on it first — a member whose base
+                # rejects only excludes ITSELF (idK015: 'small' fails
+                # the positiveInteger member but matches the NMTOKEN
+                # member; d3_4_26ii06 — --P45Y23M is not a
+                # yearMonthDuration lexical).
+                base = member.restriction.base.to_s
+                next if base.match?(/\S/) &&
+                  engine_builtin_answer(base, member_value) == false
+
                 validate_facets(member_value, member.restriction,
                                 xml_element, dry)
                 return true if dry.errors.empty? && dry.warnings.empty?

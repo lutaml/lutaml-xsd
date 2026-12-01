@@ -337,7 +337,7 @@ module Lutaml
           decimal float double integer long int short byte
           nonPositiveInteger negativeInteger nonNegativeInteger
           positiveInteger unsignedLong unsignedInt unsignedShort
-          unsignedByte
+          unsignedByte precisionDecimal
         ].freeze
 
         # The primitive value-space family a named simple type belongs
