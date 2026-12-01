@@ -1,9 +1,9 @@
 {
   "provenance": {
-    "generated": "2026-11-30",
-    "git": "8d1e9af"
+    "generated": "2026-12-01",
+    "git": "c38c46d"
   },
-  "passed": 5810,
+  "passed": 5817,
   "total": 6048,
   "failures": [
     "All/all001/all001.v01.xml",
@@ -129,13 +129,6 @@
     "Regex_w3c/reT63/reT63.i",
     "Regex_w3c/reT84/reT84.i",
     "Regex_w3c/reU6/reU6.i",
-    "Simple/simple001/simple001.v01.xml",
-    "Simple/simple002/simple002.v01.xml",
-    "Simple/simple012/simple012.v02.xml",
-    "Simple/simple016/simple016.v01.xml",
-    "Simple/simple022/simple022.v03.xml",
-    "Simple/simple050/simple050.v02.xml",
-    "Simple/simple085/simple085.v01.xml",
     "Subsgroup/subsgroup001/subsgroup001.v1.xml",
     "Subsgroup/subsgroup002/subsgroup002.v1.xml",
     "TargetNS/target001/target001.v1.xml",

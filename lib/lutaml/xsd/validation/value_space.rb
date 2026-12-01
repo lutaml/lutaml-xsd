@@ -416,9 +416,15 @@ module Lutaml
         end
 
         def numeric_key(value)
-          Integer(value, 10)
+          text = value.to_s.strip
+          # The XSD float/double infinity spellings are one value each
+          # (INF ≡ +INF ≡ Infinity); Ruby's Float() does not parse them.
+          return Float::INFINITY if text.match?(/\A\+?(INF|Infinity)\z/i)
+          return -Float::INFINITY if text.match?(/\A-(INF|Infinity)\z/i)
+
+          Integer(text, 10)
         rescue ArgumentError, TypeError
-          Float(value, exception: false)
+          Float(text, exception: false)
         end
 
         # XSD 1.0 Appendix E ordering: durations order by total months,

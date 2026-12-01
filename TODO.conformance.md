@@ -1627,3 +1627,29 @@ leptris 449-456 is FIXED in 457).
   leptris-rs#97). The trade (113 wins for 14 filed regressions) is
   accepted; both baselines regenerated.
 - moxml#622 (CTA multiple-alternative) remains open upstream.
+
+## The our-stack round: the Simple family (2026-12-01)
+
+"Fix all remaining issues" — the our-stack surface by tractability,
+starting with Simple (7/7 FIXED, three semantics):
+
+- **Value-space comparisons**: numeric_key learned the XSD infinity
+  spellings (INF ≡ +INF — Ruby's Float() does not parse them); the
+  attribute fixed check falls back to value-space keys
+  (facet_key per domain); enumerations gained numeric membership
+  (9.9900e0 ≡ 9.99 in the double space — simple001/002/022).
+- **Pattern after whitespace**: the derivation chain's whiteSpace
+  facet normalizes the value before pattern matching (simple085's
+  collapse-declared union member) — facet_value reused (the length
+  machinery already had the normalization).
+- **XSD 1.1 §3.13.3 union-subtype substitutability**: xsi:type over
+  a union subtype — transitive_union walks the restriction base
+  chain; a FLATTENED membership with no unions (recursive members
+  flatten, seen-set) is substitutable by ANY type (simple012/016/
+  050). The cover gate needed !BUILTIN_ANCESTORS.key?(declared) —
+  the ancestors table answers for builtin declared names only.
+
+- 1.0: 4656 → 4658/4696 (+2 benign drift, zero regressions);
+  1.1: 5810 → **5817/6048 (96.19%)** — both baselines regenerated.
+- The our-stack surface continues: Zone 6, VC 6, PDecimal 5,
+  Id 33, Override wiring 20, the EDT design round 16.
