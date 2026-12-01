@@ -1,9 +1,9 @@
 {
   "provenance": {
-    "generated": "2026-11-30",
-    "git": "8d1e9af"
+    "generated": "2026-12-01",
+    "git": "c38c46d"
   },
-  "passed": 4656,
+  "passed": 4658,
   "total": 4696,
   "failures": [
     "Additional_w3c/addB034/addB034.v",
@@ -12,8 +12,6 @@
     "Additional_w3c/addB034/addB034.v",
     "Additional_w3c/addB034/addB034.v",
     "Additional_w3c/addB034/addB034.v",
-    "Additional_w3c/addB034/addB034.v",
-    "Additional_w3c/addB136/addB136.v",
     "Additional_w3c/addB136/addB136.v",
     "Additional_w3c/addB136/addB136.v",
     "Additional_w3c/addB136/addB136.v",

@@ -675,8 +675,48 @@ module Lutaml
           def fixed_value_matches?(value, schema_attr, fixed_override = nil)
             fixed = fixed_override || schema_attr.fixed
             rule = attribute_whitespace_rule(schema_attr)
-            canonical_lexical(value, rule) ==
+            return true if canonical_lexical(value, rule) ==
               canonical_lexical(fixed, rule)
+
+            # The lexical forms differ — builtins compare by VALUE
+            # SPACE (the float family's INF / +INF spellings are one
+            # value; trailing-zero decimals likewise).
+            value_space_fixed_equal?(value, fixed, schema_attr)
+          end
+
+          # The value-space fallback for the fixed check: the
+          # attribute's builtin base resolves a comparison domain and
+          # the two lexical forms compare by their canonical keys.
+          #
+          # @return [Boolean, nil] nil when no builtin domain resolves
+          def value_space_fixed_equal?(value, fixed, schema_attr)
+            domain = attribute_value_domain(schema_attr)
+            return false unless domain
+
+            a = facet_key(value.to_s.strip, domain)
+            b = facet_key(fixed.to_s.strip, domain)
+            !a.nil? && !b.nil? && a == b
+          end
+
+          # The comparison domain of the attribute's builtin base
+          # (numeric by default — the float/double/decimal family and
+          # their derivations).
+          #
+          # @return [Symbol, nil]
+          def attribute_value_domain(schema_attr)
+            reference = schema_attr.type.to_s.split(":").last
+            case reference
+            when "duration"
+              :duration
+            when "date", "dateTime", "time", "gYear", "gYearMonth",
+                 "gMonth", "gMonthDay", "gDay"
+              :temporal
+            when "string", "anySimpleType", "normalizedString", "token",
+                 "anyURI", "language", "Name", "NCName", "QName",
+                 "NOTATION", "boolean", "base64Binary", "hexBinary",
+                 "ENTITY", "ID", "IDREF", "NMTOKEN"
+              nil
+            end || (:numeric if builtin_type_name?(schema_attr.type.to_s))
           end
 
           # @return [Symbol] :preserve, :replace or :collapse

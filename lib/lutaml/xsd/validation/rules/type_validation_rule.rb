@@ -94,7 +94,8 @@ module Lutaml
               if declared_local.match?(/\S/)
                 override_local = type_def.name.to_s.split(":").last
                 unless override_local == declared_local ||
-                    validly_derived?(type_def, declared_local, repository)
+                    validly_derived?(type_def, declared_local, repository,
+                                     0, override_local)
                   report_error(
                     collector,
                     code: "xsi_type_not_derived",
@@ -193,13 +194,26 @@ module Lutaml
           # xs:string).
           #
           # @return [Boolean]
-          def validly_derived?(type, base_local, repository, depth = 0)
+          def validly_derived?(type, base_local, repository, depth = 0,
+                               override_name = nil)
             return false if type.nil? || base_local.to_s.empty? || depth > 10
 
             if depth.zero?
               base = repository&.resolve_named_type(base_local)
               if base.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType) && base.union
-                return union_member_derived?(type, base, repository, depth)
+                return union_member_named?(override_name, base) ||
+                    union_member_derived?(type, base, repository, depth)
+              end
+              # A union SUBTYPE (a restriction whose base chain
+              # contains a union) admits overrides naming members of
+              # the transitive union membership - XSD 1.1 3.13.3
+              # (simple012: xsi:type=xs:date over sub-chap, the union
+              # subtype with no unions in its transitive membership).
+              transitive = transitive_union(base_local, repository, 0)
+              if transitive
+                return union_member_named?(override_name, transitive) ||
+                    union_member_derived?(type, transitive, repository,
+                                          depth)
               end
             end
 
@@ -236,12 +250,44 @@ module Lutaml
             end
           end
 
+          # The union at the end of a restriction base chain, when the
+          # named type is a union SUBTYPE (a restriction of a union).
+          #
+          # @return [SimpleType, nil]
+          def transitive_union(base_local, repository, depth)
+            return nil if depth > 6
+
+            base = repository&.resolve_named_type(base_local)
+            return nil unless base.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType)
+
+            return base if base.union
+            return nil unless base.restriction
+
+            transitive_union(base.restriction.base.to_s.split(":").last,
+                             repository, depth + 1)
+          end
+
           # Whether the override names a member of the declared union or
+
           # validly derives from one (elemT071: R-A restricting member
           # A is a valid override of Union-A; elemT074's rejection comes
           # from its block, not the derivation).
           #
           # @return [Boolean]
+          # Whether the override's NAME matches a union member (the
+          # builtin members never resolve to definitions - the name
+          # comparison is the only face a builtin has).
+          #
+          # @return [Boolean, nil] nil when the override carries no
+          #   name (a resolved definition overrides a member through
+          #   the derivation walk instead)
+          def union_member_named?(override_name, union_base)
+            return false if override_name.to_s.empty?
+
+            union_base.union.member_types.to_s.split(/ +/)
+              .map { |m| m.split(":").last }.include?(override_name)
+          end
+
           def union_member_derived?(override, union_base, repository, depth)
             members = union_base.union.member_types.to_s.split(/\s+/)
               .map { |m| m.split(":").last }.reject(&:empty?)
@@ -540,7 +586,12 @@ module Lutaml
 
             covered = ValueSpace.builtin_derivation_cover(declared,
                                                           override)
-            return !covered unless covered.nil?
+            # The ancestors table answers for BUILTIN declared names
+            # only - a named declared type (a union subtype like
+            # sub-chap) is not in its domain, and its "false" must not
+            # shadow the named-type checks below (simple012).
+            return !covered unless covered.nil? ||
+              !ValueSpace::BUILTIN_ANCESTORS.key?(declared.to_s)
 
             declared_type = repository&.resolve_named_type(declared)
             return false unless declared_type.is_a?(
@@ -552,10 +603,52 @@ module Lutaml
                                                    repository)
             end
 
+            # A union SUBTYPE: XSD 1.1 3.13.3 - when the transitive
+            # union membership contains no union definitions, the
+            # subtype is substitutable by ANY type (simple012/016/050:
+            # sub-chap restricting the recursive union dt admits
+            # xsi:type=xs:date).
+            transitive = transitive_union(declared, repository, 0)
+            if transitive
+              seen = { transitive => true }.compare_by_identity
+              # No unions in the flattened membership: the subtype is
+              # substitutable by ANY type - the override stands.
+              return false unless membership_has_union?(transitive,
+                                                        repository, seen)
+
+              return !union_member_covers_builtin?(transitive, override,
+                                                   repository)
+            end
+
             !validly_derived?(declared_type, override, repository)
           end
 
+          # Whether the union's FLATTENED transitive membership
+          # contains a union definition (recursive members flatten -
+          # dt's own re-entry contributes nothing new).
+          #
+          # @return [Boolean]
+          def membership_has_union?(union_type, repository, seen)
+            union_type.union.member_types.to_s.split(/ +/).any? do |member|
+              resolved = repository&.resolve_named_type(
+                member.to_s.split(":").last,
+              )
+              next false unless
+                resolved.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType)
+              next false if seen.key?(resolved)
+
+              if resolved.union
+                seen[resolved] = true
+                membership_has_union?(resolved, repository, seen) ||
+                  true
+              else
+                false
+              end
+            end
+          end
+
           # Whether the override builtin is admitted by a declared
+
           # union: it names a member, or a member's chain reaches it.
           #
           # @return [Boolean]
@@ -1004,7 +1097,13 @@ module Lutaml
               end
             end
             return if candidates.empty?
-            return if candidates.any? { |(_, regex)| value.match?(regex) }
+
+            # The whiteSpace facet normalizes the VALUE SPACE before
+            # pattern matching (simple085: the collapse-declared union
+            # member turns "  Hello           world" into "Hello
+            # world" — the pattern compares the normalized value).
+            normalized = facet_value(value, restriction)
+            return if candidates.any? { |(_, regex)| normalized.match?(regex) }
 
             unmatched = candidates.map(&:first).join(" | ")
             report_error(
@@ -1189,6 +1288,10 @@ module Lutaml
             # lexical forms of the same instant are members (the #27
             # reading — "+00:00" equals "Z").
             return if temporal_enumeration_match?(allowed_values, value)
+            # Numeric membership is by VALUE too: 9.9900e0 ≡ 9.99 in
+            # the double space (simple022).
+            return if numeric_enumeration_match?(allowed_values, value,
+                                                 restriction.base)
 
             report_error(
               collector,
@@ -1201,6 +1304,26 @@ module Lutaml
               },
               suggestion: "Use one of: #{allowed_values.join(', ')}",
             )
+          end
+
+          # Value-space membership for numeric enumerations: the value
+          # and any allowed lexical compare by their canonical numeric
+          # keys (9.9900e0 ≡ 9.99 in the double space — simple022).
+          # Non-numeric lexicals never match; the string compare stays
+          # authoritative.
+          #
+          # @return [Boolean]
+          def numeric_enumeration_match?(allowed_values, value, base)
+            domain = range_domain(base)
+            return false if domain == :temporal
+
+            value_key = facet_key(value, domain)
+            return false if value_key.nil?
+
+            allowed_values.any? do |allowed|
+              key = facet_key(allowed, domain)
+              !key.nil? && key == value_key
+            end
           end
 
           # Instant-equality membership for temporal enumerations: both
