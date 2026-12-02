@@ -8,19 +8,38 @@ module Lutaml
       module Rules
         # IdUniquenessRule enforces built-in xs:ID uniqueness
         #
-        # XSD 1.0 §3.3.3: the value of an ID-typed element or attribute
-        # must be unique within the document (elemZ016: two ID elements
-        # carrying the same value are invalid). The rule keeps a
-        # per-job registry of values — the registry instance is fresh
-        # per validation — and reports a value's second and later
-        # appearances.
+        # XSD 1.0 (the default dialect): an ID value is unique within
+        # the document (elemZ016: two ID elements carrying the same
+        # value are invalid). Several ID assignments on ONE element
+        # sharing a value are the same assignment (id001.v01 —
+        # id-one="eee" id-two="eee" is clean).
+        #
+        # XSD 1.1 relaxes the document-wide rule to a per-element
+        # confinement: an ID value must appear within exactly ONE
+        # element's neighborhood — the element's own ID attributes
+        # plus the ID-typed text of its direct children. Repeats
+        # inside one neighborhood are legal (id003.v01: two
+        # <id>zzz</id> children of the same node, an id-one="aaa"
+        # attribute alongside an <id>aaa</id> child); the same value
+        # surfacing under a sibling element violates (id003.n01/.n02,
+        # id001.n01).
         class IdUniquenessRule < ValidationRule
+          # The dialect the document is assessed against — the
+          # ValidationJob wires this from the configuration before the
+          # identity pass.
+          attr_writer :schema_version
+
           def category
             :identity
           end
 
           def description
             "Validates built-in xs:ID value uniqueness within the document"
+          end
+
+          def schema_version
+            @schema_version ||
+              ValidationConfiguration::DEFAULT_SCHEMA_VERSION
           end
 
           def validate(xml_element, schema_element, collector,
@@ -36,33 +55,46 @@ module Lutaml
             return if @scanned
 
             @scanned = true
-            scan_ids(xml_element, schema_element, collector, repository)
+            if neighborhood_mode?
+              scan_neighborhoods(xml_element, schema_element, collector,
+                                 repository)
+            else
+              scan_ids(xml_element, schema_element, collector, repository)
+            end
           end
 
           private
 
-          # Depth-first scan recording every ID-typed value.
+          # XSD 1.1 assessment switches the registry to per-element
+          # confinement.
+          #
+          # @return [Boolean]
+          def neighborhood_mode?
+            schema_version == ValidationConfiguration::XSD_11
+          end
+
+          # Depth-first scan recording every ID-typed value (1.0:
+          # document-wide uniqueness).
           #
           # @return [void]
           def scan_ids(element, declaration, collector, repository)
-            # The element's ID values register per KIND: several ID
-            # ATTRIBUTES on one element sharing a value are the same
-            # assignment (id001.v01 — id-one="eee" id-two="eee" is
-            # clean), while an ATTRIBUTE ID colliding with the
-            # ELEMENT-CONTENT ID of the same element is the classic
-            # same-element violation (the idI family), as is the same
-            # value anywhere on a different node (id001.n01).
-            pairs = []
-            element_id_value(element, declaration, repository)
-              .tap { |v| pairs << [v, :element] if v }
+            pairs = element_id_values(element, declaration, repository).map do |v|
+              [v, :element]
+            end
 
             attribute_id_declarations(declaration, repository).each do |attr|
               instance = element.attributes.find do |candidate|
                 candidate.name == attr.name
               end
-              next unless instance
-
-              pairs << [instance.value, :attribute]
+              if instance
+                pairs << [instance.value, :attribute]
+              elsif attribute_supply(attr).to_s.match?(/\S/)
+                # An absent ID attribute's value constraint supplies
+                # the ID (s3_3_4v29: id1 default="abc" referenced by
+                # IDREFs; idZ011's fixed="a" doubles across the
+                # maxOccurs="2" elements).
+                pairs << [attribute_supply(attr), :attribute]
+              end
             end
 
             pairs.each do |value, kind|
@@ -79,14 +111,99 @@ module Lutaml
             end
           end
 
-          # The element's text content when its declaration is ID-typed.
+          # Depth-first scan under XSD 1.1: each element owns a
+          # neighborhood of ID assignments — its own ID attributes and
+          # the ID-typed text of its direct children — and a value may
+          # live in exactly one neighborhood.
+          #
+          # @return [void]
+          def scan_neighborhoods(element, declaration, collector,
+                                 repository)
+            attribute_neighborhood_values(element, declaration,
+                                          repository).each do |value|
+              record_id(value, element, :attribute, collector)
+            end
+
+            element.children.each do |child|
+              child_declaration = repository.resolve(
+                child.name, child.namespace_uri
+              )
+              next unless child_declaration
+
+              element_id_values(child, child_declaration,
+                                repository).each do |value|
+                record_id(value, element, :element, collector)
+              end
+              scan_neighborhoods(child, child_declaration, collector,
+                                 repository)
+            end
+          end
+
+          # The element's own attribute-borne IDs: instance values,
+          # then a declaration's default supply for absent attributes
+          # (s3_3_4v29).
+          #
+          # @return [Array<String>]
+          def attribute_neighborhood_values(element, declaration,
+                                            repository)
+            attribute_id_declarations(declaration, repository).map do |attr|
+              instance = element.attributes.find do |candidate|
+                candidate.name == attr.name
+              end
+              instance ? instance.value : attribute_supply(attr)
+            end
+          end
+
+          # An absent ID attribute's supplied value: the default, else
+          # the fixed value (fixed acts as a value constraint supply
+          # when use is optional).
           #
           # @return [String, nil]
-          def element_id_value(xml_element, schema_element, repository)
-            return nil unless id_typed?(schema_element, repository)
+          def attribute_supply(attr)
+            attr.default || attr.fixed
+          end
 
+          # The element's ID values: the text content when the
+          # declaration is ID-typed, split into items when it is a LIST
+          # of xs:ID (s3_3_4v15: "b1 b2 b3" assigns three IDs).
+          #
+          # @return [Array<String>]
+          def element_id_values(xml_element, schema_element, repository)
             text = xml_element.text_content.to_s
-            text.strip.empty? ? nil : text
+            return [] if text.strip.empty?
+
+            if list_of_id?(schema_element, repository)
+              return text.split(/\s+/).reject(&:empty?)
+            end
+            return [] unless id_typed?(schema_element, repository)
+
+            [text]
+          end
+
+          # Whether the declaration's type is a whitespace list of
+          # xs:ID — inline, a direct named type reference, or a
+          # simpleContent extension whose base names one
+          # (s3_3_4v15's listOfIDs).
+          #
+          # @return [Boolean]
+          def list_of_id?(declaration, repository)
+            inline = declaration.simple_type&.list
+            return id_type_reference?(inline&.item_type.to_s) if inline
+
+            base = if declaration.complex_type&.simple_content&.extension
+                     declaration.complex_type.simple_content.extension
+                       .base.to_s
+                   else
+                     declaration.type.to_s
+                   end
+            local = base.split(":").last.to_s
+            return false unless local.match?(/\S/)
+
+            named = repository&.resolve_named_type(local)
+            list = if named.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType)
+                     named.list
+                   end
+            id_type_reference?(list&.item_type.to_s)
           end
 
           # Whether the declaration's type is xs:ID — a direct builtin
@@ -155,24 +272,28 @@ module Lutaml
             end
           end
 
-          # Report the value's second and later appearances from a
-          # different node or subject (a single scan runs per
-          # document).
+          # Report the value's appearance outside its registered
+          # neighborhood (1.1) or its second document-wide occurrence
+          # from a different node or subject (1.0). A single scan runs
+          # per document.
           #
           # @return [void]
           def record_id(value, xml_element, kind, collector)
             return if value.nil? || value.to_s.empty?
 
-            # The registry keys by the OWNING element node (native-node
-            # identity — wrapper objects are not stable) plus the
-            # value's KIND: one element's same-kind re-registration is
-            # the same assignment; a different node OR a different
-            # kind (attribute vs element content) is a duplicate.
             @seen_ids ||= {}
 
             owner = @seen_ids[value]
-            if owner && !(owner[:node].equal?(xml_element) &&
-                          owner[:kind] == kind)
+            duplicate = if owner.nil?
+                          false
+                        elsif neighborhood_mode?
+                          !owner[:node].equal?(xml_element)
+                        else
+                          !(owner[:node].equal?(xml_element) &&
+                            owner[:kind] == kind)
+                        end
+
+            if duplicate
               report_error(
                 collector,
                 code: "id_duplicate_violation",

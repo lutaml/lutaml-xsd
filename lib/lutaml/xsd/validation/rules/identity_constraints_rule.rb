@@ -24,6 +24,12 @@ module Lutaml
           # collide even on identical lexicals.
           ValueKey = Struct.new(:space, :value)
 
+          # Per-constraint evaluation context threaded through the
+          # selector walk.
+          RowContext = Struct.new(:xml_element, :collector, :constraint,
+                                  :kind, :target_prefix, :fields, :raws,
+                                  :owner_element, :repository)
+
           def category
             :identity
           end
@@ -160,67 +166,102 @@ module Lutaml
 
           def collect_values(xml_element, constraint, collector, repository,
                              target_namespace, kind, owner_element)
-            fields = field_xpaths(constraint, target_namespace)
-            raws = raw_fields(constraint)
+            context = RowContext.new(
+              xml_element, collector, constraint, kind,
+              target_namespace_prefix(repository, target_namespace),
+              field_xpaths(constraint, target_namespace),
+              raw_fields(constraint), owner_element, repository
+            )
             selector_xpaths(constraint, target_namespace).flat_map do |selector|
               Array(xml_element.moxml_element.xpath(selector)).map do |node|
-                values, ambiguous, non_simple =
-                  evaluate_field_row(node, fields, raws, constraint,
-                                     owner_element, repository)
-
-                if ambiguous
-                  report_error(
-                    collector,
-                    code: "field_node_set_violation",
-                    message: "Field #{fields.join(', ')} evaluates to " \
-                             "more than one node in '#{node.name}'",
-                    location: xml_element.xpath,
-                    context: { constraint: constraint.name },
-                  )
-                  next
-                end
-
-                if non_simple
-                  report_error(
-                    collector,
-                    code: "field_non_simple_type_violation",
-                    message: "Field #{fields.join(', ')} of #{kind} " \
-                             "'#{constraint.name}' evaluates to a node of " \
-                             "non-simple type in '#{node.name}'",
-                    location: xml_element.xpath,
-                    context: { constraint: constraint.name },
-                  )
-                  next
-                end
-
-                # A qualified node has every field present; an absent
-                # field means the node does not contribute a row —
-                # except for xs:KEY, where a selected node whose fields
-                # do not all evaluate is itself an error (XSD 1.0
-                # §3.11.4; xmllint: "Not all fields of key
-                # identity-constraint evaluate to a node").
-                if values.any?(&:nil?)
-                  next nil unless kind == :key
-                  next nil if out_of_scope_fields?(values, constraint)
-
-                  report_error(
-                    collector,
-                    code: "key_field_absent_violation",
-                    message: "Not all fields of key '#{constraint.name}' " \
-                             "evaluate to a node in '#{node.name}'",
-                    location: xml_element.xpath,
-                    context: { constraint: constraint.name },
-                  )
-                  next nil
-                end
-
-                canonical = fields.each_with_index.map do |field, index|
-                  declared = field_declared_type(node, field, repository)
-                  value_key(values[index], declared, repository)
-                end
-                canonical.length == 1 ? canonical.first : canonical
+                assess_field_row(node, context)
               end
             end.compact
+          end
+
+          # One selector-matched node: report the row's structural
+          # violations and return its canonical identity value, or nil
+          # when the row contributes nothing.
+          #
+          # @return [ValueKey, String, Array, nil]
+          def assess_field_row(node, context)
+            fields = context.fields
+            values, ambiguous, non_simple =
+              evaluate_field_row(node, fields, context.raws,
+                                 context.constraint, context.owner_element,
+                                 context.repository)
+
+            if ambiguous
+              report_error(
+                context.collector,
+                code: "field_node_set_violation",
+                message: "Field #{fields.join(', ')} evaluates to " \
+                         "more than one node in '#{node.name}'",
+                location: context.xml_element.xpath,
+                context: { constraint: context.constraint.name },
+              )
+              return nil
+            end
+
+            if non_simple
+              report_error(
+                context.collector,
+                code: "field_non_simple_type_violation",
+                message: "Field #{fields.join(', ')} of #{context.kind} " \
+                         "'#{context.constraint.name}' evaluates to a " \
+                         "node of non-simple type in '#{node.name}'",
+                location: context.xml_element.xpath,
+                context: { constraint: context.constraint.name },
+              )
+              return nil
+            end
+
+            # A qualified node has every field present; an absent
+            # field means the node does not contribute a row —
+            # except for xs:KEY, where a selected node whose fields
+            # do not all evaluate is itself an error (XSD 1.0
+            # §3.11.4; xmllint: "Not all fields of key
+            # identity-constraint evaluate to a node").
+            if values.any?(&:nil?)
+              return nil unless context.kind == :key
+              return nil if out_of_scope_fields?(values, context.constraint,
+                                                 context.target_prefix)
+
+              report_error(
+                context.collector,
+                code: "key_field_absent_violation",
+                message: "Not all fields of key " \
+                         "'#{context.constraint.name}' evaluate to a " \
+                         "node in '#{node.name}'",
+                location: context.xml_element.xpath,
+                context: { constraint: context.constraint.name },
+              )
+              return nil
+            end
+
+            # A KEY row whose value is EMPTY violates the key even
+            # though the field evaluated to a node — an empty
+            # element content is a present-but-empty key value, not
+            # a legal key (idG006: <pid/> under a key fielding pid;
+            # the same shape under xs:unique stays a row, so two
+            # nil'd uids duplicate, idF018).
+            if context.kind == :key && values.all? { |v| v.to_s.empty? }
+              report_error(
+                context.collector,
+                code: "key_field_absent_violation",
+                message: "Key '#{context.constraint.name}' has an " \
+                         "empty field value in '#{node.name}'",
+                location: context.xml_element.xpath,
+                context: { constraint: context.constraint.name },
+              )
+              return nil
+            end
+
+            canonical = fields.each_with_index.map do |field, index|
+              declared = field_declared_type(node, field, context.repository)
+              value_key(values[index], declared, context.repository)
+            end
+            canonical.length == 1 ? canonical.first : canonical
           end
 
           # The declared type local name of the field's node: attribute
@@ -560,17 +601,40 @@ module Lutaml
           end
 
           # Whether an absent field leaves a KEY row VIOLATED rather
-          # than uncontributed: a field governed by ANOTHER namespace (a
-          # prefixed step outside the constraint's scope — idG029) just
-          # drops the row; only unprefixed, in-scope fields make the row
-          # an incomplete-key error.
+          # than uncontributed. Identity-constraint XPaths resolve
+          # against the SCHEMA document's namespace bindings: a field
+          # prefixed with the target-namespace prefix is in scope and
+          # its absence is a violation (idL087/089), while a
+          # foreign-bound prefix (idG029's fooNS:col2) is out of the
+          # constraint's scope and just drops the row. Unprefixed
+          # steps are always in scope.
           #
           # @return [Boolean]
-          def out_of_scope_fields?(values, constraint)
+          def out_of_scope_fields?(values, constraint, target_prefix)
             raw = raw_fields(constraint)
             values.each_index.any? do |index|
-              values[index].nil? && raw[index].to_s.match?(/[\w.-]+:/)
+              next false unless values[index].nil?
+
+              prefix = raw[index].to_s[/\A@?([\w.-]+):/, 1]
+              next false if prefix.nil?
+
+              prefix != target_prefix.to_s
             end
+          end
+
+          # The prefix the owner schema document binds to the target
+          # namespace — identity-constraint XPath prefixes resolve
+          # against the schema document's declarations, not the
+          # instance's.
+          #
+          # @return [String, nil]
+          def target_namespace_prefix(repository, target_namespace)
+            return nil unless target_namespace.to_s.match?(/\S/)
+
+            schema = repository&.schemas&.find do |document|
+              document.target_namespace == target_namespace
+            end
+            schema&.target_namespace_prefix
           end
 
           # The selector steps as WRITTEN (unions split the same way the
