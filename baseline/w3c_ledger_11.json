@@ -1,15 +1,12 @@
 {
   "provenance": {
     "generated": "2026-12-02",
-    "git": "51fd570"
+    "git": "00a0e31"
   },
-  "passed": 5824,
+  "passed": 5837,
   "total": 6048,
   "failures": [
-    "All/all001/all001.v01.xml",
-    "All/all002/all002.v01.xml",
     "All/all004/all004.n02.xml",
-    "All/all004/all004.v01.xml",
     "All/all005/all005.v01.xml",
     "All/all006/all006.v01.xml",
     "All/all007/all007.v01.xml",
@@ -62,7 +59,6 @@
     "Open/open008/open008.v2.xml",
     "Open/open008/open008.v3.xml",
     "Open/open009/open009.v1.xml",
-    "Open/open009/open009.v2.xml",
     "Open/open010/open010.v1.xml",
     "Open/open011/open011.v1.xml",
     "Open/open013/open013.v1.xml",
@@ -154,12 +150,6 @@
     "Wild/wild073/wild073.v3.xml",
     "Wild/wild074/wild074.v1.xml",
     "Wild/wild083/wild083.v1.xml",
-    "Wild/wild101/wild101.v2.xml",
-    "Wild/wild101/wild101.v3.xml",
-    "Wild/wild102/wild102.v3.xml",
-    "Wild/wild103/wild103.v2.xml",
-    "Wild/wild103/wild103.v3.xml",
-    "Wild/wild104/wild104.v3.xml",
     "XmlVersions/xv005/xv005.v01.xml",
     "XmlVersions/xv006/xv006.v01.xml",
     "XmlVersions/xv007/xv007.v01.xml",
@@ -172,7 +162,6 @@
     "XmlVersions/xv100noti/xv100noti.notc.xml",
     "XmlVersions/xv100noti/xv100noti.noti.xml",
     "allGroup/s3_3_6v01/s3_3_6v01i",
-    "allGroup/s3_3_6v05/s3_3_6v05i",
     "assert/assert_018/assert_018_3",
     "assert/assert_019/assert_019_2",
     "assert/assert_029/assert_029_2",
@@ -220,7 +209,6 @@
     "openContent/s3_4_1v10/s3_4_1v10i",
     "precisionDecimal/d3_3_4ii01/d3_3_4ii01bi",
     "restrictionOfComplexTypes/s3_4_6v01/s3_4_6v01i",
-    "restrictionOfComplexTypes/s3_4_6v05/s3_4_6v05i",
     "rf_whiteSpace/d4_3_6v01/d4_3_6v01i",
     "substitutionGroup/s2_2_2v01/s2_2_2v01i",
     "substitutionGroup/s2_2_2v02/s2_2_2v02i",
@@ -228,7 +216,6 @@
     "typeAlternativesMixed/typeAlternatives_001/typeAlternatives_001_2",
     "union/s3_16_2v07/s3_16_2v07i",
     "vc/vc_007/vc_007_3",
-    "xml11Support/d3_4_6v07/d3_4_6v07i",
     "xpathDefaultNSonKeyKeyRefUnique/s3_11_2v06/s3_11_2v06i"
   ],
   "excluded": []

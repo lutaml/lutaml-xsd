@@ -30,6 +30,27 @@ module Lutaml
                                   :kind, :target_prefix, :fields, :raws,
                                   :owner_element, :repository)
 
+          # Container member accessors by CLASS — the parsed All
+          # currently maps only element (the xs:any member is a
+          # lutaml-model gap, #1287) and Choice maps no all, so the
+          # walk must not probe accessors the class does not carry.
+          CONTAINER_MEMBER_KINDS = {
+            "Lutaml::Xml::Schema::Xsd::Sequence" =>
+              %i[element any group sequence choice],
+            "Lutaml::Xsd::Sequence" =>
+              %i[element any group sequence choice],
+            "Lutaml::Xml::Schema::Xsd::Choice" =>
+              %i[element any group sequence choice],
+            "Lutaml::Xsd::Choice" =>
+              %i[element any group sequence choice],
+            "Lutaml::Xml::Schema::Xsd::All" => %i[element],
+            "Lutaml::Xsd::All" => %i[element],
+          }.freeze
+
+          NESTED_CONTAINER_KINDS = %i[sequence choice all].freeze
+          CONTENT_KINDS = %i[complex_content simple_content].freeze
+          DERIVATION_PART_KINDS = %i[extension restriction].freeze
+
           def category
             :identity
           end
@@ -173,10 +194,201 @@ module Lutaml
               raw_fields(constraint), owner_element, repository
             )
             selector_xpaths(constraint, target_namespace).flat_map do |selector|
-              Array(xml_element.moxml_element.xpath(selector)).map do |node|
+              Array(xml_element.moxml_element.xpath(selector))
+                .reject { |node| node_skip_suppressed?(node, repository) }
+                .map do |node|
                 assess_field_row(node, context)
               end
             end.compact
+          end
+
+          # A node inside a skip-wildcard subtree is NOT assessed, so
+          # an identity-constraint selector does not select it — it
+          # contributes no row at all (wild101.v2: the note under the
+          # wrapper's skip-any carries no key; wild101.v3: its
+          # duplicate id is not a row). The check climbs the ancestor
+          # chain: an edge is skip-governed when the parent element's
+          # declaration's CONTENT model holds a skip wildcard admitting
+          # the child's namespace.
+          #
+          # @return [Boolean]
+          def node_skip_suppressed?(node, repository)
+            parent = node.parent
+            child = node
+            while parent.is_a?(Moxml::Element)
+              declaration = repository&.resolve(parent.name,
+                                                parent.namespace_uri)
+              return true if declaration &&
+                edge_skip_suppressed?(declaration, child,
+                                      repository)
+
+              child = parent
+              parent = parent.parent
+            end
+            false
+          end
+
+          # Whether the child's edge to its parent is skip-governed:
+          # the parent's declaration's content model holds a skip
+          # wildcard admitting the child's namespace, and no element
+          # particle in that model claims the child (a particle-
+          # claimed child is assessed regardless).
+          #
+          # @return [Boolean]
+          def edge_skip_suppressed?(declaration, child, repository)
+            type = declaration.complex_type ||
+              repository&.resolve_type(declaration)
+            target_ns = repository&.target_namespace_for(declaration)
+            skip_present = content_skip_wildcards(type, repository,
+                                                  0).any? do |wildcard|
+              wildcard_process_mode(wildcard) == "skip" &&
+                wildcard_admits_namespace?(wildcard,
+                                           child.namespace_uri.to_s,
+                                           target_ns)
+            end
+            return false unless skip_present
+
+            !content_element_names(type, repository, 0).include?(child.name)
+          end
+
+          # Every xs:any particle reachable from the type's CONTENT
+          # model: the type body's containers (sequence/choice/all —
+          # ComplexType itself carries no direct wildcard), derivation
+          # bodies, and group-ref expansions. Attribute wildcards are
+          # the attribute_skip_wildcards walk's concern.
+          #
+          # @return [Array<Lutaml::Xml::Schema::Xsd::Any>]
+          def content_skip_wildcards(type, repository, depth)
+            return [] if depth > 4 || type.nil?
+            return [] unless
+              type.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+
+            wildcards = []
+            content_containers(type).each do |container|
+              wildcards.concat(container_any_wildcards(container,
+                                                       repository,
+                                                       depth + 1))
+            end
+            wildcards
+          end
+
+          # The type's top-level content containers: the direct body's
+          # sequence/choice/all and the containers of derivation
+          # bodies.
+          #
+          # @return [Array]
+          def content_containers(type)
+            containers = []
+            %i[sequence choice all].each do |kind|
+              containers.concat(Array(type.public_send(kind)))
+            end
+            CONTENT_KINDS.each do |content_kind|
+              content = type.public_send(content_kind)
+              next unless content
+
+              DERIVATION_PART_KINDS.each do |part_kind|
+                Array(content.public_send(part_kind)).each do |part|
+                  NESTED_CONTAINER_KINDS.each do |kind|
+                    containers.concat(Array(part.public_send(kind)))
+                  end
+                end
+              end
+            end
+            containers
+          end
+
+          # Nested any wildcards below a container: its own any
+          # members, nested containers, and group-ref expansions.
+          #
+          # @return [Array<Lutaml::Xml::Schema::Xsd::Any>]
+          def container_any_wildcards(container, repository, depth)
+            return [] if depth > 4 || container.nil?
+
+            kinds = CONTAINER_MEMBER_KINDS.fetch(container.class.name, [])
+            wildcards = Array(container.any) if
+              kinds.include?(:any)
+            wildcards ||= []
+            (%i[sequence choice all] & kinds).each do |kind|
+              Array(container.public_send(kind)).each do |nested|
+                wildcards.concat(container_any_wildcards(nested,
+                                                         repository,
+                                                         depth + 1))
+              end
+            end
+            return wildcards unless kinds.include?(:group)
+
+            Array(container.group).each do |group|
+              wildcards.concat(group_any_wildcards(group, repository,
+                                                   depth))
+            end
+            wildcards
+          end
+
+          # @return [Array<Lutaml::Xml::Schema::Xsd::Any>]
+          def group_any_wildcards(group, repository, depth)
+            return [] if depth > 4
+
+            local = (group.ref || group.name).to_s.split(":").last
+            declaration = local && repository&.resolve_group(local)
+            return [] unless declaration
+
+            container = Array(declaration.sequence).first ||
+              Array(declaration.choice).first ||
+              Array(declaration.all).first
+            container_any_wildcards(container, repository, depth + 1)
+          end
+
+          # Local names of the element/ref particles reachable from the
+          # type's content model — a child matching one of these is
+          # PARTICLE-CLAIMED and assessed even when a skip wildcard
+          # elsewhere in the model would admit it.
+          #
+          # @return [Array<String>]
+          def content_element_names(type, repository, depth)
+            return [] if depth > 4 || type.nil?
+            return [] unless
+              type.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+
+            names = []
+            content_containers(type).each do |container|
+              names.concat(container_element_names(container, repository,
+                                                   depth + 1))
+            end
+            names.compact
+          end
+
+          # @return [Array<String>]
+          def container_element_names(container, repository, depth)
+            return [] if depth > 4 || container.nil?
+
+            kinds = CONTAINER_MEMBER_KINDS.fetch(container.class.name, [])
+            names = if kinds.include?(:element)
+                      Array(container.element).map do |particle|
+                        (particle.ref || particle.name).to_s.split(":").last
+                      end
+                    else
+                      []
+                    end
+            (%i[sequence choice all] & kinds).each do |kind|
+              Array(container.public_send(kind)).each do |nested|
+                names.concat(container_element_names(nested, repository,
+                                                     depth + 1))
+              end
+            end
+            return names unless kinds.include?(:group)
+
+            Array(container.group).each do |group|
+              local = (group.ref || group.name).to_s.split(":").last
+              declaration = local && repository&.resolve_group(local)
+              next unless declaration
+
+              nested = Array(declaration.sequence).first ||
+                Array(declaration.choice).first ||
+                Array(declaration.all).first
+              names.concat(container_element_names(nested, repository,
+                                                   depth + 1))
+            end
+            names
           end
 
           # One selector-matched node: report the row's structural
