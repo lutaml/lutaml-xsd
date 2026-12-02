@@ -1803,3 +1803,38 @@ MODEL-GATED remainder (2): Id/id040/id043 — `ref` on
 xs:unique/xs:key (constraint by reference, XSD 1.1 §3.11.2) is
 unmapped in the Key/Unique/Keyref models; filed lutaml-model#1285
 (same surface as #1281).
+
+## The upstream-delivery ride (2026-12-02): the five gates close
+
+16 wins, ZERO regressions (1.0: 4664 → **4667/4696 = 29 failures**;
+1.1: 5812 → **5824/6048 = 95.77%**, true failures 236 → **224**).
+Train: moxml 0.6.32 + lutaml-model 0.8.197 + leptris 1.9.458. ALL
+FIVE gating filings CLOSED upstream: moxml#585 (assertion
+evaluation — 10 d3_3_15 assertion cases flip), #590 (override
+composition), #622 (CTA multi-alternative), #625 (openContent
+suffix), leptris-rs#97 (the 1.9.457 prohibition regression —
+addB034/addB136 + attZ002 flip in both suites). NOTE: the #590/
+#622/#625 closures did NOT flip their families this ride — the
+fixes either postdate 0.6.32 or need our-side composition work;
+the next classification sweep re-diffs those families against the
+filings' legs (the closed-issue re-diff discipline).
+
+## The ledger name-merge (2026-12-02)
+
+The second incoherent 1.1 batch dir (3 duplicate failure names,
+again the assert trio, again across two shards) exposed the
+mechanism: a shard whose enumeration drifts tiles a DIFFERENT
+50-case window under the same offset — summing file totals then
+double-counts overlap and hides the displaced cases. Fixes:
+
+- `W3CSuite.cases` sorts the final list by name — deterministic
+  shard tiling across children.
+- Each batch file now carries the shard's full case-NAME list;
+  `Ledger.merge_by_name` aggregates verdicts per case (same-
+  verdict duplicates coalesce, conflicting verdicts refuse
+  regeneration), and `regenerate!`/`compare` compute passed/total
+  from the name union, not file-total sums.
+- Consequence: the old 236-failure 1.1 figure was itself partially
+  phantom — the true coherent count is 224. The offsets changed
+  (sort order), so the committed failure lists re-tile; both
+  baselines regenerated and check clean.

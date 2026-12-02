@@ -180,7 +180,9 @@ namespace :conformance do
               "{ name: f.name, expected: f.expected, " \
               "contributor: f.contributor } }; " \
               "File.write(File.join('#{out_dir}', " \
-              "'w3c_batch_#{format('%05d', offset)}.json'), JSON.generate(r))"
+              "'w3c_batch_#{format('%05d', offset)}.json'), " \
+              "JSON.generate(total: r[:total], passed: r[:passed], " \
+              "failures: r[:failures], names: r[:names]))"
             )
             statuses << "#{offset}: #{ok ? 'ok' : 'CRASHED'}"
           end

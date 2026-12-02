@@ -39,7 +39,11 @@ module Lutaml
         end
 
         # Loads the fresh per-batch results (tmp/w3c_batch_*.json as
-        # written by conformance:w3c:run).
+        # written by conformance:w3c:run), keeping each shard's full
+        # case-name list when present — name-aware merging is what
+        # makes the aggregate immune to tiling shifts (a shard whose
+        # enumeration drifted overlaps its neighbors; summing file
+        # totals double-counts those cases silently).
         #
         # @param dir [String]
         # @return [Hash{String => Hash}]
@@ -53,8 +57,47 @@ module Lutaml
               "total" => data["total"],
               "failures" => data["failures"].map { |f| f["name"] },
               "excluded" => data["excluded"] || [],
+              "names" => data["names"],
             }
           end
+        end
+
+        # The name-merged measure: a case's verdict from the union of
+        # shards. Same-verdict duplicates coalesce; a case failing in
+        # one shard and absent (passed) in another is a tiling race —
+        # refused by regenerate! and surfaced by compare.
+        #
+        # @param batches [Hash{String => Hash}]
+        # @return [Hash] names, failures, conflicts
+        def merge_by_name(batches)
+          shards = batches.values.select { |b| b["names"] }
+          seen = {}
+          failures = {}
+          conflicts = []
+          shards.each do |batch|
+            failed = batch["failures"].to_set
+            batch["names"].each do |name|
+              verdict = failed.include?(name)
+              prior = seen[name]
+              if prior.nil?
+                seen[name] = verdict
+                failures[name] = true if verdict
+              elsif prior != verdict
+                conflicts << name
+              end
+            end
+          end
+          legacy = batches.values.reject { |b| b["names"] }
+          unless legacy.empty?
+            legacy.flat_map { |b| b["failures"] }.each do |name|
+              next if seen.key?(name)
+
+              seen[name] = true
+              failures[name] = true
+            end
+          end
+          { "names" => seen.keys, "failures" => failures.keys.sort,
+            "conflicts" => conflicts.sort.uniq }
         end
 
         # The committed baseline.
@@ -70,32 +113,32 @@ module Lutaml
         # @param version [String]
         # @return [Hash]
         def regenerate!(version = DEFAULT_VERSION)
-          batches = load_batches(paths(version).first)
-          failures = batches.values.flat_map { |b| b["failures"] }.sort
-          excluded = batches.values.flat_map { |b| b["excluded"] }.sort
-          passed = batches.values.sum { |b| b["passed"] }
-          total = batches.values.sum { |b| b["total"] }
+          merged = merge_by_name(load_batches(paths(version).first))
           # A mixed/raced batch dir (stale files from a prior measure,
-          # or batches summed against a different case enumeration)
-          # showed up as duplicate failure entries and totals off the
-          # live case count — the committed baselines carried phantom
-          # wins for whole families this way. Refuse to write one.
-          dupes = failures.group_by(&:itself).select { |_, v| v.size > 1 }
+          # or shards tiled against a drifted enumeration) shows up as
+          # a name measured twice with conflicting verdicts, or a
+          # union of names off the live case count — the committed
+          # baselines carried phantom wins this way. Refuse to write
+          # one.
           expected_total = Conformance::W3CSuite.cases(version).size
-          if dupes.any? || total != expected_total
+          if merged["conflicts"].any? ||
+              merged["names"].size != expected_total
             raise "batch dir for #{version} is not coherent: " \
-                  "#{dupes.size} duplicate failure names, " \
-                  "total #{total} != #{expected_total} live cases. " \
+                  "#{merged['conflicts'].size} conflicting verdicts, " \
+                  "#{merged['names'].size} unique names != " \
+                  "#{expected_total} live cases. " \
                   "Clean the batch dir and re-run the measure."
           end
+          excluded = load_batches(paths(version).first)
+            .values.flat_map { |b| b["excluded"] }.sort.uniq
           snapshot = {
             "provenance" => {
               "generated" => Time.now.utc.strftime("%Y-%m-%d"),
               "git" => `git rev-parse --short HEAD`.strip,
             },
-            "passed" => passed,
-            "total" => total,
-            "failures" => failures,
+            "passed" => merged["names"].size - merged["failures"].size,
+            "total" => merged["names"].size,
+            "failures" => merged["failures"],
             "excluded" => excluded,
           }
           FileUtils.mkdir_p(File.dirname(paths(version).last))
@@ -112,21 +155,19 @@ module Lutaml
         # @return [Hash] wins/regressions/flakes + the headline
         def compare(version = DEFAULT_VERSION, rerun: true)
           base_failures = baseline(version)["failures"]
-          batches = load_batches(paths(version).first)
-          new_failures = batches.values.flat_map { |b| b["failures"] }
-          passed = batches.values.sum { |b| b["passed"] }
-          total = batches.values.sum { |b| b["total"] }
+          merged = merge_by_name(load_batches(paths(version).first))
+          new_failures = merged["failures"]
 
           wins = (base_failures - new_failures).sort
           regressions = (new_failures - base_failures).sort
 
           if rerun && regressions.any?
-            regressions = rerun_regressions(regressions, batches, version)
+            regressions = rerun_regressions(regressions, version)
           end
 
           {
-            "passed" => passed,
-            "total" => total,
+            "passed" => merged["names"].size - new_failures.size,
+            "total" => merged["names"].size,
             "wins" => wins,
             "regressions" => regressions,
           }
@@ -137,11 +178,11 @@ module Lutaml
         # recomputes the regression list from the fresh files.
         #
         # @param regressions [Array<String>]
-        # @param batches [Hash{String => Hash}]
         # @param version [String]
         # @return [Array<String>]
-        def rerun_regressions(regressions, batches, version)
+        def rerun_regressions(regressions, version)
           batch_dir, = paths(version)
+          batches = load_batches(batch_dir)
           files = regressions.filter_map do |name|
             batches.find { |_, b| b["failures"].include?(name) }
           end.map(&:first).uniq
@@ -160,7 +201,8 @@ module Lutaml
               "{ name: f.name, expected: f.expected, " \
               "contributor: f.contributor } }; " \
               "File.write(File.join('#{batch_dir}', '#{file}'), " \
-              "JSON.generate(r))"
+              "JSON.generate(total: r[:total], passed: r[:passed], " \
+              "failures: r[:failures], names: r[:names]))"
             )
           end
           fresh = load_batches(paths(version).first)

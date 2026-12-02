@@ -94,7 +94,7 @@ module Lutaml
             contributor = File.basename(meta_path, File.extname(meta_path))
               .sub(/Meta$/, "")
             parse_test_set(meta_path, contributor)
-          end.flatten
+          end.flatten.sort_by(&:name)
         end
 
         def parse_test_set(meta_path, contributor)
@@ -193,7 +193,8 @@ module Lutaml
             end
           end
 
-          { total: cases_list.size, passed: passed, failures: failures }
+          { total: cases_list.size, passed: passed, failures: failures,
+            names: cases_list.map(&:name) }
         end
 
         def pipeline_valid?(test_case, version = DEFAULT_VERSION)
