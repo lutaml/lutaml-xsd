@@ -1,9 +1,9 @@
 {
   "provenance": {
-    "generated": "2026-12-01",
-    "git": "6a124e5"
+    "generated": "2026-12-02",
+    "git": "20c6020"
   },
-  "passed": 4659,
+  "passed": 4664,
   "total": 4696,
   "failures": [
     "Additional_w3c/addB034/addB034.v",
@@ -15,11 +15,6 @@
     "DataTypes_w3c/double018_1956/double018_1956.i",
     "DataTypes_w3c/float018_1917/float018_1917.i",
     "DataTypes_w3c/gMonth_pattern001_1274/gMonth_pattern001_1274.v",
-    "IdentityConstraint_w3c/idL038/idL038.v",
-    "IdentityConstraint_w3c/idL048/idL048.v",
-    "IdentityConstraint_w3c/idL082/idL082.v",
-    "IdentityConstraint_w3c/idL085/idL085.i",
-    "IdentityConstraint_w3c/idL088/idL088.v",
     "Particles_w3c/particlesZ001/particlesZ001.i",
     "Regex_w3c/reJ11/reJ11.i",
     "Regex_w3c/reJ13/reJ13.i",

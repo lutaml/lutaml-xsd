@@ -68,6 +68,12 @@ module Lutaml
 
           # @return [void]
           def collect_element_ids(element, declaration, ids, repository)
+            # A LIST of xs:ID assigns every item (s3_3_4v15: content
+            # "b1 b2 b3" over listOfIDs = three IDs).
+            if list_of_id?(declaration, repository)
+              ids.concat(element.text_content.to_s.split)
+              return
+            end
             return unless builtin_typed?(declaration, repository, "ID")
 
             # ID/IDREF(S) collapse whitespace (token derivation) — the
@@ -82,8 +88,46 @@ module Lutaml
               instance = element.attributes.find do |candidate|
                 candidate.name == attr.name
               end
-              ids.concat(instance.value.to_s.split) if instance
+              if instance
+                ids.concat(instance.value.to_s.split)
+              else
+                # An absent ID attribute's default supplies the ID
+                # (s3_3_4v29: id1 default="abc" behind the IDREFs).
+                ids.concat((attr.default || attr.fixed).to_s.split)
+              end
             end
+          end
+
+          # Whether the declaration's type is a whitespace list of
+          # xs:ID — inline, a named reference, or a simpleContent
+          # extension base naming one.
+          #
+          # @return [Boolean]
+          def list_of_id?(declaration, repository)
+            inline = declaration.simple_type&.list
+            return id_type_reference?(inline&.item_type.to_s) if inline
+
+            base = if declaration.complex_type&.simple_content&.extension
+                     declaration.complex_type.simple_content.extension
+                       .base.to_s
+                   else
+                     declaration.type.to_s
+                   end
+            local = base.split(":").last.to_s
+            return false unless local.match?(/\S/)
+
+            named = repository&.resolve_named_type(local)
+            list = if named.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType)
+                     named.list
+                   end
+            id_type_reference?(list&.item_type.to_s)
+          end
+
+          # @return [Boolean]
+          def id_type_reference?(reference)
+            parts = reference.split(":")
+            parts.size == 2 && %w[xs xsd].include?(parts.first) &&
+              parts.last == "ID"
           end
 
           # Phase 2: every IDREF(S) value the document carries or its

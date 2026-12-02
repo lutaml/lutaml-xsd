@@ -1750,3 +1750,56 @@ restrictionOfComplexTypes s3_4_6v04. MODEL-GATED remainder:
 vc011/012/014/021/022 (component vc:*) + d3_3_4ii01bi
 (minScale/maxScale) — all filed as lutaml-model#1281; they ride
 when it ships.
+
+## The Id remainder round (2026-12-02)
+
+34 wins, ZERO regressions (1.0: 4659 → **4664/4696**; 1.1: 5784 →
+**5812/6048 = 95.75%**, coherent failure set 264 → **236**). The
+UTF-16 boundary decode + the ID/identity semantics close most of
+the saxonData/Id family:
+
+- **XML declaration boundary** (Utf/XmlEncoding): XmlEncoding.decode
+  BOM-sniffs UTF-16LE/BE (and strips a UTF-8 BOM) at every entry —
+  Lutaml::Xsd.parse, the harness reads, ValidationJob — so IBM
+  UTF-16-encoded schemas/instances now parse (idIDREF v01/v02/…
+  ×17, id016's UTF-16 pair). The engine stays additively silent on
+  UTF-16 (per-file compile failure → inert); the Ruby rules are
+  authoritative there.
+- **XSD 1.1 ID confinement** (id003/id001/elemZ016 class): 1.0 keeps
+  document-wide uniqueness; 1.1 relaxes it to per-element
+  NEIGHBORHOODS — an element's own ID attributes plus the ID-typed
+  text of its direct children, and a value may live in exactly ONE
+  neighborhood (id003.v01: two <id>zzz</id> under one node + an
+  id-one="aaa" attribute beside an <id>aaa</id> child are clean;
+  the same value under a sibling node violates — id003.n01/.n02).
+  The dialect reaches the rule through ValidationConfiguration
+  (new XSD_11 constant) wired by the ValidationJob.
+- **fixed/default on xs:ID are legal declarations in BOTH dialects**
+  (id011/id010): the attribute rule's "ID cannot carry a value
+  constraint" check is gone (idZ011's schema is valid — its
+  instance violates via the maxOccurs="2" fixed-supplied duplicate);
+  an absent ID attribute now supplies fixed as well as default
+  (both uniqueness rules + the IDREF collector). A value that
+  differs from the fixed ID is the ordinary fixed mismatch
+  (id011.n01).
+- **Key field presence is ours now** (idG006/idL085/087/089): an
+  empty-content element field is a PRESENT-BUT-EMPTY key value —
+  fatal for xs:key ("empty field value"), a normal row for
+  xs:unique (idF018's two nil'd uids duplicate); genuinely absent
+  fields violate keys unless the field's PREFIX resolves outside
+  the constraint's scope, judged against the SCHEMA DOCUMENT's own
+  bindings (resolver now exposes its documents; idG029's
+  foreign-bound fooNS: drops the row, idL087's target-bound myNS:
+  violates). The engine's missing-field findings arbitrate out for
+  constraints the Ruby rule evaluated — its namespace-wildcard
+  field evaluation misses them (idL038/048/082/088).
+- **The ledger regeneration guard proved itself**: the 1.1 measure
+  carried a resurrected stale shard (raced straggler of the
+  previous run) that duplicated 3 failure names — the coherence
+  check caught it and the shard was re-measured before the
+  baseline landed.
+
+MODEL-GATED remainder (2): Id/id040/id043 — `ref` on
+xs:unique/xs:key (constraint by reference, XSD 1.1 §3.11.2) is
+unmapped in the Key/Unique/Keyref models; filed lutaml-model#1285
+(same surface as #1281).

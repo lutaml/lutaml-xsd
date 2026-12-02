@@ -200,8 +200,8 @@ module Lutaml
           schemas = {}
           locations = {}
           test_case.schema_paths.each do |path|
-            schema = Lutaml::Xml::Schema::Xsd.parse(File.read(path),
-                                                    location: path)
+            xml = Lutaml::Xsd::XmlEncoding.decode(File.read(path))
+            schema = Lutaml::Xml::Schema::Xsd.parse(xml, location: path)
             # Keyed by target namespace like production, EXCEPT that a
             # same-namespace collision suffixes the key instead of
             # dropping the document (schT3's redefine pair both declare
@@ -220,7 +220,9 @@ module Lutaml
             "validation" => { "schema_version" => version },
           )
           job = Validation::ValidationJob.new(
-            xml_content: File.read(test_case.instance_path),
+            xml_content: Lutaml::Xsd::XmlEncoding.decode(
+              File.read(test_case.instance_path),
+            ),
             repository: Runner::Repository.new(schemas, locations),
             rule_registry: Validation::RuleRegistry.default(config),
             config: config,

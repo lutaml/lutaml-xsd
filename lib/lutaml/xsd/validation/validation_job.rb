@@ -44,7 +44,7 @@ module Lutaml
         # @raise [ArgumentError] if required parameters are missing
         def initialize(xml_content:, repository:, rule_registry:, config:,
                        instance_base: nil)
-          @xml_content = xml_content
+          @xml_content = XmlEncoding.decode(xml_content)
           @instance_base = instance_base
           # Instance-hinted schemas (xsi:schemaLocation) layer over the
           # package when the caller provides the instance's directory —
@@ -59,6 +59,12 @@ module Lutaml
             repository, config&.schema_version
           )
           @rule_registry = rule_registry
+          # The dialect shapes rule behavior (XSD 1.1's per-element ID
+          # confinement); rules receive it from the configuration.
+          @rule_registry.rules_for_category(:identity).each do |rule|
+            rule.schema_version = config&.schema_version if
+              rule.is_a?(Rules::IdUniquenessRule)
+          end
           @config = config
           @result_collector = ResultCollector.new(config)
           @navigator = nil
@@ -166,10 +172,13 @@ module Lutaml
         # The engine's identity-unique check compares values LEXICALLY,
         # so its duplicate findings for a constraint the Ruby rule
         # evaluated clean are value-space false positives (idF012/013/
-        # 014: same lexical, disjoint primitives). The Ruby rule engine
-        # is authoritative for value spaces — arbitrate those findings
-        # out after the identity pass. Findings for constraints the Ruby
-        # rule never evaluated stay (the engine may see wider scopes).
+        # 014); its wildcard-field evaluation misses namespace-wildcard
+        # fields, so its missing-field findings for an evaluated,
+        # Ruby-clean constraint are false too (idL038/048/082/088). The
+        # Ruby rule engine is authoritative for value spaces and field
+        # presence — arbitrate both shapes out after the identity pass.
+        # Findings for constraints the Ruby rule never evaluated stay
+        # (the engine may see wider scopes).
         #
         # @return [void]
         def arbitrate_engine_findings
@@ -181,21 +190,21 @@ module Lutaml
           @result_collector.errors.reject! do |error|
             next false unless error.code == EngineContext::ENGINE_CODE
 
-            name = duplicate_constraint_name(error.message)
+            name = engine_constraint_name(error.message)
             !name.nil? && evaluated.include?(name)
           end
         end
 
-        # @return [String, nil] the constraint name a DUPLICATE-shaped
-        #   engine message names — the arbitration must not touch the
-        #   other engine findings (idG006's missing-field message shares
-        #   the "key 'N':" prefix but is not a value-space claim)
-        def duplicate_constraint_name(message)
+        # @return [String, nil] the constraint name a DUPLICATE- or
+        #   missing-field-shaped engine message names — other engine
+        #   findings sharing the "key 'N':" prefix are not arbitrable
+        def engine_constraint_name(message)
           head = message.match(/\A(?:unique|key(?:ref)?)\s+'([^']+)':/i)
-          return head && head[1] if head && message.match?(/duplicate/i)
+          return nil unless head
 
-          tail = message.match(/\ADuplicate .* for '([^']+)'\z/i)
-          tail && tail[1]
+          shaped = message.match?(/duplicate/i) ||
+            message.match?(/missing a field value/i)
+          shaped ? head[1] : nil
         end
 
         # Under a non-1.0 schema dialect the engine's 1.0-only

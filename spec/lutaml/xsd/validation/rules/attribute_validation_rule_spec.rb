@@ -477,18 +477,17 @@ RSpec.describe Lutaml::Xsd::Validation::Rules::AttributeValidationRule,
     collector
   end
 
-  it "rejects a fixed value constraint on an xs:ID declaration" do
+  it "accepts a fixed value constraint on an xs:ID declaration (id011)" do
     collector = validate_xml("<root><e id=\"a\"/></root>")
 
-    expect(collector.errors.map(&:code))
-      .to include("id_value_constraint_violation")
+    expect(collector.errors).to be_empty
   end
 
-  it "rejects the constraint regardless of instance use" do
-    collector = validate_xml("<root/>")
+  it "rejects an instance value that differs from the fixed ID (id011.n01)" do
+    collector = validate_xml("<root id=\"b\"/>")
 
     expect(collector.errors.map(&:code))
-      .to include("id_value_constraint_violation")
+      .to include("fixed_attribute_value_mismatch")
   end
 
   it "accepts a value constraint on a non-ID declaration (idZ011_a)" do

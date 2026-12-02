@@ -145,6 +145,16 @@ module Lutaml
           @namespaces[schema_element]
         end
 
+        # The schema documents the repository holds — identity-
+        # constraint XPaths resolve their prefixes against the owner
+        # document's declarations (target_namespace_prefix), so rules
+        # consult the documents, not just resolved declarations.
+        #
+        # @return [Array<Lutaml::Xml::Schema::Xsd::Schema>]
+        def schemas
+          @schemas ||= @repository.all_schemas.values
+        end
+
         # The namespace a conforming instance element carries for this
         # declaration: the owner schema's target namespace for qualified
         # forms, none for unqualified ones. Global declarations are
@@ -914,10 +924,6 @@ module Lutaml
               Array(type.choice).first || Array(type.all).first ||
               Array(type.group).first
           end
-        end
-
-        def schemas
-          @schemas ||= @repository.all_schemas.values
         end
 
         def namespace_matches?(schema_namespace, instance_namespace)

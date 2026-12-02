@@ -33,6 +33,9 @@ module Lutaml
         # The default schema dialect: XSD 1.0 (REC 2004).
         DEFAULT_SCHEMA_VERSION = "1.0"
 
+        # The XSD 1.1 dialect (REC 2012).
+        XSD_11 = "1.1"
+
         # Initialize configuration from hash
         #
         # @param config_hash [Hash] Configuration settings

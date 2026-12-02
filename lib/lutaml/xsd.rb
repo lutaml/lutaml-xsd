@@ -74,13 +74,14 @@ require_relative "xsd/cli"
 module Lutaml
   module Xsd
     # Public parsing entry point, as documented across docs/*.adoc.
-    # Delegates to lutaml-model's XML Schema parser.
+    # Delegates to lutaml-model's XML Schema parser. BOM-encoded
+    # content (the suite's UTF-16 files) decodes first.
     #
     # @param xsd [String] XSD content
     # @param location [String, nil] base location for import/include paths
     # @return [Lutaml::Xml::Schema::Xsd::Schema]
     def self.parse(xsd, **)
-      Xml::Schema::Xsd.parse(xsd, **)
+      Xml::Schema::Xsd.parse(XmlEncoding.decode(xsd), **)
     end
   end
 end
