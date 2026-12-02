@@ -260,7 +260,11 @@ module Lutaml
 
         # xs:all members: any order, each 0..1 in XSD 1.0. Automaton
         # states are bitmasks of consumed members; a state is accepting
-        # when every mandatory member is consumed.
+        # when every mandatory member is consumed. Members whose own
+        # maximum exceeds one (XSD 1.1 permits bounded repeats, and a
+        # wildcard with maxOccurs=unbounded is the absorbing slot —
+        # wild073's skip-any takes every element the named particles
+        # did not) loop on their post-consumption states.
         def compile_all(particle)
           members = @container_particles.call(particle)
           if members.size > MAX_ALL_MEMBERS
@@ -281,6 +285,12 @@ module Lutaml
               transition_order(*transition)
               @transitions[states[mask]] << transition
             end
+            next unless repeating_all_member?(member)
+
+            (0...(1 << members.size)).each do |mask|
+              state = states[mask | (1 << index)]
+              @transitions[state] << [kind, member, state]
+            end
           end
           entry = states[0]
           exit_state = next_state
@@ -288,6 +298,16 @@ module Lutaml
             @epsilons[states[mask]] << exit_state if mask.allbits?(mandatory)
           end
           [entry, exit_state]
+        end
+
+        # Whether an all member may repeat inside one occurrence of the
+        # all: a bounded repeat above one (XSD 1.1 §3.8.3 dropped the
+        # 1.0 per-member maxOccurs=1 cap) or an unbounded member.
+        #
+        # @return [Boolean]
+        def repeating_all_member?(member)
+          maximum = parse_max_occurs(member.max_occurs, 1)
+          maximum == UNBOUNDED || maximum > 1
         end
 
         def leaf_fragment(kind, particle)

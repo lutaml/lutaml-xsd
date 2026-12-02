@@ -1838,3 +1838,40 @@ double-counts overlap and hides the displaced cases. Fixes:
   phantom — the true coherent count is 224. The offsets changed
   (sort order), so the committed failure lists re-tile; both
   baselines regenerated and check clean.
+
+## The Wild/identity round (2026-12-02): skip-exclusion + all-member loops
+
+13 wins, ZERO regressions (1.0 stable 4667/4696; 1.1: 5824 →
+**5837/6048 = 96.51%**, failures 224 → 211). The "EDT design
+round" (wild068/073/101-104) dissolved under probing into three
+concrete items:
+
+- **Identity selectors exclude skip-wildcard subtrees** (6 wins:
+  wild101.v2/v3, wild102.v3, wild103.v2/v3, wild104.v3): a node
+  inside a skip-wildcard subtree is not assessed, so an
+  identity-constraint selector does not select it — it
+  contributes NO row (the wrapper's skipped note carries no key,
+  and its duplicate id is not a row). The walk climbs the
+  ancestor chain checking each edge: a skip wildcard in the
+  parent's content model admitting the child's namespace, and no
+  element particle in that model claiming the child (a
+  particle-claimed child is assessed regardless). Class-keyed
+  container member map — Sequence/Choice carry no `all`, All
+  carries only `element` (see below).
+- **All members repeat inside one occurrence** (all001/002/004 +
+  the dormant wild073 leg): XSD 1.1 dropped the 1.0 per-member
+  maxOccurs=1 cap — an all member with a bounded repeat or an
+  unbounded wildcard loops on its post-consumption bitmask state
+  (wild073's skip-any is the absorbing slot for everything the
+  named particles did not take).
+- **wild073 is model-gated**: lutaml-model's All maps NO xs:any
+  member (XSD 1.1 permits wildcards in all) — filed
+  lutaml-model#1287; the loop machinery above is the consumer
+  waiting for it. wild068 passes on the current train untouched.
+
+Model-gated filing ledger: #1281 (component vc:* + minScale/
+maxScale), #1285 (identity-constraint `ref`), #1286 (xs:override
+— Override/* 20 cases), #1287 (All.any — wild073). Upstream:
+moxml#632 (CTA false "selected xs:error", 3 cases); CTA 9 + Open
+44 ride moxml 0.6.33 (#622/#625 closed seconds after the 0.6.32
+publish).
