@@ -1875,3 +1875,32 @@ maxScale), #1285 (identity-constraint `ref`), #1286 (xs:override
 moxml#632 (CTA false "selected xs:error", 3 cases); CTA 9 + Open
 44 ride moxml 0.6.33 (#622/#625 closed seconds after the 0.6.32
 publish).
+
+## The 0.6.34 / 0.8.198 ride (2026-12-03): all four model filings land
+
+9 wins, ZERO regressions (1.0 byte-stable 4667/4696; 1.1: 5837 →
+**5846/6048 = 96.66%**, failures 211 → 202). Train: moxml 0.6.34 +
+lutaml-model 0.8.198 (leptris 1.9.458 unchanged).
+
+- **All.any landed** (#1287): the NFA's all-member loops consume
+  the new member directly — wild073 ×3 + wild072.v1 flip with ZERO
+  wiring; allGroup s3_3_6 + restrictionOfComplexTypes ride along.
+- **xs:override / IC `ref` / component vc:* / minScale mappings
+  landed** (#1281/#1285/#1286) but their families do NOT flip on
+  the ride — they need OUR consumer wiring (override application
+  in assembly, ref-resolution in IdentityConstraintsRule,
+  component-level VersionInclusion, scale-facet consumers). Four
+  wiring rounds queued: Override 20, Id 2, VC 6.
+- **The CTA/openContent fixes (#622/#625) did NOT flip their
+  families on 0.6.33/0.6.34 either** — 53 cases stay; re-probe
+  needed (the closures may be partial or the fixes need a leptris
+  bump). moxml#632 (CTA false positive ×3) still open.
+- **Harness hardening**: `rescue StandardError` let a
+  SystemStackError (over023's mutual xs:override cycle, 0.8.198's
+  unguarded chase — filed lutaml-model#1299) kill a whole shard:
+  50 cases went unmeasured and masqueraded as 5 fake "Override
+  wins" in the first reconciliation. The measure now rescues
+  SystemStackError per case (an unassessable expected-valid case
+  counts as a failure, never as a hole). LESSON: a shard-count
+  mismatch (6048 → 5998 measured) is the tell — always check the
+  measured total against the live count before trusting wins.

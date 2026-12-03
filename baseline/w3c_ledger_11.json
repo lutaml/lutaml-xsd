@@ -1,14 +1,12 @@
 {
   "provenance": {
-    "generated": "2026-12-02",
-    "git": "00a0e31"
+    "generated": "2026-12-03",
+    "git": "5b5491d"
   },
-  "passed": 5837,
+  "passed": 5846,
   "total": 6048,
   "failures": [
     "All/all004/all004.n02.xml",
-    "All/all005/all005.v01.xml",
-    "All/all006/all006.v01.xml",
     "All/all007/all007.v01.xml",
     "All/all301/all301.v01.xml",
     "All/all304/all304.v01.xml",
@@ -139,13 +137,8 @@
     "Wild/wild011/wild011.n2.xml",
     "Wild/wild012/wild012.n1.xml",
     "Wild/wild012/wild012.n2.xml",
-    "Wild/wild030/wild030.v1.xml",
-    "Wild/wild030/wild030.v2.xml",
-    "Wild/wild052/wild052.v1.xml",
     "Wild/wild052/wild052.v2.xml",
     "Wild/wild053/wild053.v2.xml",
-    "Wild/wild072/wild072.v1.xml",
-    "Wild/wild073/wild073.v1.xml",
     "Wild/wild073/wild073.v2.xml",
     "Wild/wild073/wild073.v3.xml",
     "Wild/wild074/wild074.v1.xml",
@@ -161,7 +154,6 @@
     "XmlVersions/xv100notc/xv100notc.notc.xml",
     "XmlVersions/xv100noti/xv100noti.notc.xml",
     "XmlVersions/xv100noti/xv100noti.noti.xml",
-    "allGroup/s3_3_6v01/s3_3_6v01i",
     "assert/assert_018/assert_018_3",
     "assert/assert_019/assert_019_2",
     "assert/assert_029/assert_029_2",
@@ -208,7 +200,6 @@
     "openContent/s3_4_1v08/s3_4_1v08i",
     "openContent/s3_4_1v10/s3_4_1v10i",
     "precisionDecimal/d3_3_4ii01/d3_3_4ii01bi",
-    "restrictionOfComplexTypes/s3_4_6v01/s3_4_6v01i",
     "rf_whiteSpace/d4_3_6v01/d4_3_6v01i",
     "substitutionGroup/s2_2_2v01/s2_2_2v01i",
     "substitutionGroup/s2_2_2v02/s2_2_2v02i",
