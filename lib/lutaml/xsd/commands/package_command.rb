@@ -1108,7 +1108,7 @@ module Lutaml
                   raise CommandError
                 end
 
-                content = entry.get_input_stream.read
+                content = entry.get_input_stream(&:read)
                 found = true
               end
             rescue Zip::Error => e

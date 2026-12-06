@@ -93,7 +93,7 @@ module Lutaml
               when "metadata.yaml"
                 has_metadata = true
                 metadata = YAML.safe_load(
-                  entry.get_input_stream.read,
+                  entry.get_input_stream(&:read),
                   permitted_classes: [Time, Date, Symbol],
                 )
               when %r{^schemas/.+\.xsd$}, %r{^schemas/.+\.rng$}, %r{^schemas/.+\.rnc$}
@@ -374,7 +374,7 @@ module Lutaml
             # Extract file content directly using explicit file I/O
             # This is more reliable than entry.extract() which can have
             # path interpretation issues with absolute paths on some platforms
-            File.binwrite(extract_path, entry.get_input_stream.read)
+            File.binwrite(extract_path, entry.get_input_stream(&:read))
 
             # Categorize extracted files
             if entry.name == "metadata.yaml"
