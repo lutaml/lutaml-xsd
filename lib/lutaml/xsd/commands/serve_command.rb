@@ -84,7 +84,7 @@ module Lutaml
 
               target = File.join(dir, entry.name)
               FileUtils.mkdir_p(File.dirname(target))
-              File.write(target, zipfile.get_input_stream(entry).read)
+              File.write(target, zipfile.get_input_stream(entry, &:read))
             end
           end
           unless Dir[File.join(dir, "**", "*.xsd")].any?
