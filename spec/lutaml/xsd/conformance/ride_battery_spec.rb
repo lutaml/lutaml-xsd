@@ -16,9 +16,12 @@ RSpec.describe Lutaml::Xsd::Conformance::RideBattery do
 
   describe ".run" do
     it "prints one TSV line per case and returns the failures" do
-      vendor = Lutaml::Xsd::Conformance::W3CSuite.vendor_dir
-      skip "vendor/xsdtests not vendored (rake conformance:w3c:setup)" unless
-        vendor && File.directory?(vendor)
+      # An uninitialized submodule leaves an EMPTY directory at the vendor
+      # path; the battery needs the checked-out suite, not the path.
+      unless Lutaml::Xsd::Conformance::W3CSuite.set_up?
+        skip "vendor/xsdtests not checked out (git submodule update --init, " \
+             "or rake conformance:w3c:setup)"
+      end
 
       out = StringIO.new
       failures = described_class.run(out: out)

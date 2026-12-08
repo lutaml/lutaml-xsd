@@ -121,7 +121,8 @@ namespace :conformance do
   end
 
   namespace :w3c do
-    desc "Clone the official W3C XML Schema Test Suite into vendor/xsdtests"
+    desc "Check out the official W3C XML Schema Test Suite at its pinned " \
+         "commit (the vendor/xsdtests submodule)"
     task :setup do
       require "lutaml/xsd"
       require_relative "lib/lutaml/xsd/conformance/w3c_suite"
