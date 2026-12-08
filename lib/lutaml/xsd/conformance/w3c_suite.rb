@@ -85,8 +85,12 @@ module Lutaml
             .strip
         end
 
-        def submodule_checkout?
-          File.exist?(File.join(REPO_ROOT, ".gitmodules"))
+        # Both markers must be present: a packaged gem ships .gitmodules
+        # (git ls-files includes it) but has no .git, so it takes the
+        # fetch path.
+        def submodule_checkout?(dir = REPO_ROOT)
+          File.exist?(File.join(dir, ".git")) &&
+            File.exist?(File.join(dir, ".gitmodules"))
         end
 
         def sync_submodule

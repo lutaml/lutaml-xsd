@@ -39,6 +39,33 @@ RSpec.describe Lutaml::Xsd::Conformance::W3CSuite, "suite setup" do
     end
   end
 
+  describe ".submodule_checkout?" do
+    it "is true for a checkout with both .git and .gitmodules" do
+      Dir.mktmpdir do |dir|
+        FileUtils.touch(File.join(dir, ".git"))
+        FileUtils.touch(File.join(dir, ".gitmodules"))
+
+        expect(described_class.submodule_checkout?(dir)).to be(true)
+      end
+    end
+
+    it "is false for a packaged gem (gitmodules without .git)" do
+      Dir.mktmpdir do |dir|
+        FileUtils.touch(File.join(dir, ".gitmodules"))
+
+        expect(described_class.submodule_checkout?(dir)).to be(false)
+      end
+    end
+
+    it "is false for a checkout without .gitmodules" do
+      Dir.mktmpdir do |dir|
+        FileUtils.touch(File.join(dir, ".git"))
+
+        expect(described_class.submodule_checkout?(dir)).to be(false)
+      end
+    end
+  end
+
   describe "the vendor/xsdtests submodule" do
     it "records the commit PINNED_SHA names" do
       root = described_class::REPO_ROOT
