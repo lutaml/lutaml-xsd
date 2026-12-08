@@ -8,7 +8,7 @@ module Lutaml
     module Conformance
       # Adapter for the official W3C XML Schema Test Suite
       # (https://github.com/w3c/xsdtests — W3C Document License, see
-      # vendor/xsdtests/00COPYRIGHT after setup).
+      # vendor/xsdtests/00COPYRIGHT).
       #
       # The suite's per-contributor `<var>*Meta/*.xml</var>` testSet
       # documents enumerate instance tests with expected validity. This
@@ -16,15 +16,24 @@ module Lutaml
       # official-suite pass rate; the number is the conformance work
       # queue.
       #
-      # Setup clones the suite at a pinned commit into vendor/xsdtests
-      # (gitignored — the snapshot is fetched, not committed):
+      # The suite is a pinned submodule at vendor/xsdtests: the snapshot
+      # is fetched, never committed here. A plain clone leaves the path
+      # EMPTY (an uninitialized submodule is an empty directory), so
+      # presence is judged by content (`set_up?`), never by the path:
       #
-      #     rake conformance:w3c:setup
+      #     rake conformance:w3c:setup   # git submodule update --init
       #     rake conformance:w3c
+      #
+      # Outside a git checkout (an installed gem) the setup fetches the
+      # pinned commit itself; upstream moving never moves the snapshot.
       module W3CSuite
-        PINNED_SHA = "7bc3365"
+        # Names the commit the vendor/xsdtests submodule records; setup
+        # warns when the two disagree.
+        PINNED_SHA = "7bc3365c652a322f3d762021b3879eb92dae7e30"
         REPO_URL = "https://github.com/w3c/xsdtests.git"
-        VENDOR_DIR = File.expand_path("../../../../vendor/xsdtests", __dir__)
+        REPO_ROOT = File.expand_path("../../../../", __dir__)
+        SUBMODULE_PATH = "vendor/xsdtests"
+        VENDOR_DIR = File.expand_path(SUBMODULE_PATH, REPO_ROOT)
         SUITE_NS_TEST_GROUP = "//*[local-name()='testGroup']"
 
         Case = Struct.new(:name, :schema_paths, :instance_path, :expected,
@@ -50,20 +59,56 @@ module Lutaml
 
         def set_up!
           require "fileutils"
-          FileUtils.rm_rf(VENDOR_DIR)
-          FileUtils.mkdir_p(File.dirname(VENDOR_DIR))
-          system("git", "clone", "--quiet", "--depth", "1", REPO_URL,
-                 VENDOR_DIR) or raise "git clone failed for #{REPO_URL}"
-          fetched = `git -C #{VENDOR_DIR} rev-parse --short HEAD`.strip
-          return if fetched.start_with?(PINNED_SHA)
+          return if set_up?
 
-          warn "fetched #{fetched}, expected #{PINNED_SHA}* — results " \
-               "may differ from the recorded baseline"
+          submodule_checkout? ? sync_submodule : fetch_suite
+          raise "#{SUBMODULE_PATH} is empty after setup" unless set_up?
+
+          return if pinned?(suite_sha)
+
+          warn "vendored #{suite_sha[0, 7]}, expected #{PINNED_SHA[0, 7]} — " \
+               "the #{SUBMODULE_PATH} submodule and PINNED_SHA disagree"
         end
 
-        def set_up?
-          File.directory?(File.join(VENDOR_DIR, ".git")) ||
-            File.exist?(File.join(VENDOR_DIR, "00COPYRIGHT"))
+        # An uninitialized submodule is an empty directory, so the path
+        # says nothing; the suite's copyright notice does.
+        def set_up?(dir = VENDOR_DIR)
+          File.exist?(File.join(dir, "00COPYRIGHT"))
+        end
+
+        def pinned?(sha)
+          !sha.nil? && sha.start_with?(PINNED_SHA)
+        end
+
+        def suite_sha
+          IO.popen(["git", "-C", VENDOR_DIR, "rev-parse", "HEAD"], &:read)
+            .strip
+        end
+
+        def submodule_checkout?
+          File.exist?(File.join(REPO_ROOT, ".gitmodules"))
+        end
+
+        def sync_submodule
+          git("-C", REPO_ROOT, "submodule", "update", "--init", "--quiet",
+              "--depth", "1", "--", SUBMODULE_PATH)
+        end
+
+        # The installed-gem path: no submodule machinery, so fetch the
+        # pinned commit directly (GitHub serves commits by SHA).
+        def fetch_suite
+          FileUtils.rm_rf(VENDOR_DIR)
+          FileUtils.mkdir_p(File.dirname(VENDOR_DIR))
+          git("init", "--quiet", VENDOR_DIR)
+          git("-C", VENDOR_DIR, "remote", "add", "origin", REPO_URL)
+          git("-C", VENDOR_DIR, "fetch", "--quiet", "--depth", "1",
+              "origin", PINNED_SHA)
+          git("-C", VENDOR_DIR, "checkout", "--quiet", "FETCH_HEAD")
+        end
+
+        def git(*args)
+          system("git", *args) or raise "git #{args.first} failed " \
+                                        "(#{args.drop(1).join(' ')})"
         end
 
         # Contributor directories measured per reading. The 1.0 ledger
