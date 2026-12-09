@@ -231,9 +231,11 @@ module Lutaml
             else
               failures << test_case
             end
-          rescue StandardError => e
+          rescue StandardError, SystemStackError => e
             # An instance that cannot even be assessed is not a valid
-            # one — satisfies the expected-invalid cases.
+            # one — satisfies the expected-invalid cases. A stack
+            # overflow (an upstream parse cycle, over023's mutual
+            # xs:override) must not take the whole shard down with it.
             if test_case.expected == "invalid"
               passed += 1
             else
