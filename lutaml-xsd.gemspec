@@ -32,7 +32,7 @@ Gem::Specification.new do |spec|
   end
 
   spec.add_dependency "liquid", "~> 5.14"
-  spec.add_dependency "lutaml-model", "~> 0.8.178"
+  spec.add_dependency "lutaml", "~> 0.12.0"
   spec.add_dependency "lutaml-store", "~> 0.3"
   spec.add_dependency "moxml", "~> 0.6.0"
   spec.add_dependency "paint", "~> 2.3"
