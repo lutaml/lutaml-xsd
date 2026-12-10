@@ -99,7 +99,14 @@ module Lutaml
             scan_abstract_usage(xml_element, particles, collector,
                                 repository, owner_ns)
 
-            handled = if occurrence_guard(repository).particles_safe?(particles)
+            open_content = effective_open_content(xml_element, schema_def,
+                                                  repository)
+            handled = if open_content.nil? &&
+                occurrence_guard(repository).particles_safe?(particles)
+                        # The engine cannot see the type's openContent
+                        # wildcard, so a model carrying one stays
+                        # Ruby-decided; otherwise the engine short-
+                        # circuit stands.
                         engine_content_check(xml_element,
                                              collector) == :handled
                       else
@@ -116,7 +123,51 @@ module Lutaml
             end
 
             validate_particle_sequence(xml_element, particles, collector,
-                                       repository, owner_ns)
+                                       repository, owner_ns,
+                                       open_content: open_content)
+          end
+
+          # The type's effective openContent wildcard (XSD 1.1
+          # §3.9.3): its own declaration, else the nearest base's
+          # through the derivation chain. A `mode="none"` declaration
+          # returns its wildcard (the matcher adds nothing for the
+          # none mode), so the explicit close stops the base's from
+          # flowing — nil means no open content anywhere in the chain.
+          #
+          # @return [Lutaml::Xml::Schema::Xsd::OpenContent, nil]
+          def effective_open_content(xml_element, schema_def, repository)
+            return nil unless repository
+
+            xsi = xsi_attribute(xml_element, "type")
+            type = if xsi&.value.to_s.match?(/\S/)
+                     local = xsi.value.to_s.split(":").last
+                     repository.resolve_named_type(
+                       local, repository.target_namespace_for(schema_def)
+                     )
+                   elsif schema_def.is_a?(Lutaml::Xml::Schema::Xsd::Element)
+                     resolve_type(schema_def, repository)
+                   else
+                     schema_def
+                   end
+            inherited_open_content(type, repository, 0)
+          end
+
+          # @return [Lutaml::Xml::Schema::Xsd::OpenContent, nil]
+          def inherited_open_content(type, repository, depth)
+            return nil if depth > 8 || type.nil?
+            return nil unless type.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+
+            return type.open_content if type.open_content
+
+            content = type.complex_content || type.simple_content
+            part = content &&
+              (Array(content.extension).first ||
+               Array(content.restriction).first)
+            base = part &&
+              repository.resolve_named_type(
+                part.base.to_s.split(":").last,
+              )
+            inherited_open_content(base, repository, depth + 1)
           end
 
           private
@@ -139,12 +190,14 @@ module Lutaml
           #
           # @return [void]
           def validate_particle_sequence(xml_element, particles, collector,
-                                         repository, owner_ns = nil)
+                                         repository, owner_ns = nil,
+                                         open_content: nil)
             return if particles.empty?
 
             children = Array(xml_element.children)
             matcher = ContentModelMatcher.new(
               particles,
+              open_content: open_content,
               element_match: ->(child, particle) do
                 element_matches?(child, particle, repository, owner_ns)
               end,
