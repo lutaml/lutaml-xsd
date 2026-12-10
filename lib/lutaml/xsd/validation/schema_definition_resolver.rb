@@ -38,6 +38,33 @@ module Lutaml
         CONTENT_KINDS = %i[complex_content simple_content].freeze
         CONTENT_PART_KINDS = %i[extension restriction].freeze
 
+        # Child accessors the xmlns-descend walks per container class.
+        DESCEND_CONTAINER_ACCESSORS = {
+          Lutaml::Xml::Schema::Xsd::Schema =>
+            %i[element complex_type simple_type attribute attribute_group
+               group import include redefine],
+          Lutaml::Xml::Schema::Xsd::ComplexType =>
+            %i[sequence choice all group complex_content simple_content],
+          Lutaml::Xml::Schema::Xsd::ExtensionComplexContent =>
+            %i[sequence choice all group],
+          Lutaml::Xml::Schema::Xsd::RestrictionComplexContent =>
+            %i[sequence choice all group],
+          Lutaml::Xml::Schema::Xsd::ComplexContent =>
+            %i[extension restriction],
+          Lutaml::Xml::Schema::Xsd::SimpleContent =>
+            %i[extension restriction],
+          Lutaml::Xml::Schema::Xsd::Sequence =>
+            %i[element any sequence choice group],
+          Lutaml::Xsd::Sequence =>
+            %i[element any sequence choice group],
+          Lutaml::Xml::Schema::Xsd::Choice =>
+            %i[element any sequence choice group],
+          Lutaml::Xsd::Choice =>
+            %i[element any sequence choice group],
+          Lutaml::Xml::Schema::Xsd::All => %i[element any],
+          Lutaml::Xsd::All => %i[element any],
+        }.freeze
+
         def initialize(repository)
           @repository = repository
           @namespaces = {}.compare_by_identity
@@ -75,6 +102,10 @@ module Lutaml
           # retains them — #1131). The prefix IS the semantics: a ref
           # names the declaration its prefix binds, exactly.
           @ref_namespaces = {}.compare_by_identity
+          # Each wildcard's declaring document (identity-keyed) and
+          # that document's prefix bindings — notQName's QName items
+          # and ##targetNamespace resolve there.
+          @wildcard_owner_schemas = {}.compare_by_identity
           @elements = index_elements
         end
 
@@ -995,6 +1026,20 @@ module Lutaml
                 uri = declarations[ref.split(":").first]
                 @ref_namespaces[node] = uri if uri
               end
+              # An element's INLINE type carries the wildcards and refs
+              # its document owns — record their owner too (wildcards
+              # under a global element's anonymous complexType resolve
+              # their notQName prefixes there).
+              descend.call(node.complex_type, depth + 1) if
+                node.complex_type
+              return
+            end
+            if node.is_a?(Lutaml::Xml::Schema::Xsd::Any) ||
+                node.is_a?(Lutaml::Xml::Schema::Xsd::AnyAttribute)
+              # The document a wildcard is declared in: notQName's
+              # prefixed items and ##targetNamespace resolve against
+              # its own document's bindings.
+              @wildcard_owner_schemas[node] = schema
               return
             end
             if node.is_a?(Lutaml::Xml::Schema::Xsd::Group)
@@ -1008,32 +1053,7 @@ module Lutaml
               return
             end
 
-            containers = {
-              Lutaml::Xml::Schema::Xsd::Schema =>
-                %i[element complex_type simple_type attribute
-                   attribute_group group import include redefine],
-              Lutaml::Xml::Schema::Xsd::ComplexType =>
-                %i[sequence choice all group complex_content
-                   simple_content],
-              Lutaml::Xml::Schema::Xsd::ExtensionComplexContent =>
-                %i[sequence choice all group],
-              Lutaml::Xml::Schema::Xsd::RestrictionComplexContent =>
-                %i[sequence choice all group],
-              Lutaml::Xml::Schema::Xsd::ComplexContent =>
-                %i[extension restriction],
-              Lutaml::Xml::Schema::Xsd::SimpleContent =>
-                %i[extension restriction],
-              Lutaml::Xml::Schema::Xsd::Sequence =>
-                %i[element any sequence choice group],
-              Lutaml::Xsd::Sequence =>
-                %i[element any sequence choice group],
-              Lutaml::Xml::Schema::Xsd::Choice =>
-                %i[element any sequence choice group],
-              Lutaml::Xsd::Choice =>
-                %i[element any sequence choice group],
-              Lutaml::Xml::Schema::Xsd::All => %i[element],
-              Lutaml::Xsd::All => %i[element],
-            }[node.class]
+            containers = DESCEND_CONTAINER_ACCESSORS[node.class]
             return unless containers
 
             containers.each do |accessor|
@@ -1046,6 +1066,70 @@ module Lutaml
         end
 
         public
+
+        # The complex type a declaration presents: itself when already a
+        # complex type, otherwise its inline or referenced type. The
+        # wildcard namespace tokens (##targetNamespace, notNamespace)
+        # resolve against the OWNING TYPE's document, not the element
+        # that references the type (wild053: the type in the imported
+        # document, not the importing one).
+        #
+        # @param schema_element [Object, nil]
+        # @return [Lutaml::Xml::Schema::Xsd::ComplexType, nil]
+        def type_of(schema_element)
+          return nil unless schema_element
+
+          if schema_element.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+            schema_element
+          else
+            schema_element.complex_type || resolve_type(schema_element)
+          end
+        end
+
+        # The namespace a PREFIXED notQName item names, through the
+        # wildcard's own document's xmlns bindings; nil when the
+        # wildcard (or its bindings) is unknown or the prefix unbound.
+        #
+        # @param wildcard [Object]
+        # @param prefix [String]
+        # @return [String, nil]
+        def qname_prefix_namespace(wildcard, prefix)
+          owner = @wildcard_owner_schemas[wildcard]
+          return nil unless owner
+
+          declarations = owner.respond_to?(:xmlns_declarations) &&
+            owner.xmlns_declarations
+          declarations.is_a?(Hash) ? declarations[prefix] : nil
+        end
+
+        # Whether a GLOBAL attribute declaration for the expanded name
+        # exists in the schema — the 1.1 notQName ##defined test for
+        # attribute wildcards. The xml namespace's spec-built-in
+        # attributes are deliberately NOT declarations of this schema
+        # (wild083: xml:space stays admitted under ##defined).
+        #
+        # @param name [String] local attribute name
+        # @param namespace_uri [String] instance attribute namespace
+        # @return [Boolean]
+        def global_attribute_declared?(name, namespace_uri)
+          return false if namespace_uri.to_s.empty?
+
+          candidates = @attributes[name]
+          candidates.any? do |_attribute, namespace|
+            namespace_matches?(namespace, namespace_uri)
+          end
+        end
+
+        # Every global element declaration, for the transitive
+        # substitution-group walk the ##definedSibling exclusion runs.
+        #
+        # @return [Array<Lutaml::Xml::Schema::Xsd::Element>]
+        def global_elements
+          @elements.flat_map do |_name, candidates|
+            candidates.select { |_element, _ns, kind| kind == :top }
+              .map(&:first)
+          end
+        end
 
         # The exact namespace a PREFIXED ref particle names, when the
         # owning document's prefix map is retained (0.8.167+); nil

@@ -26,6 +26,16 @@ module Lutaml
           include EngineBacked
           include ValueSpace
 
+          # The schema version the job validates against — the 1.1
+          # wildcard semantics (notQName/notNamespace, the extension
+          # union) key off it. Injected by ValidationJob.
+          attr_writer :schema_version
+
+          def schema_version
+            @schema_version ||
+              ValidationConfiguration::DEFAULT_SCHEMA_VERSION
+          end
+
           PROBE_SCHEMA = <<~XSD
             <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
               <xs:complexType name="probe">
@@ -120,6 +130,24 @@ module Lutaml
                                               wildcards: wildcards,
                                               repository: repository,
                                               schema_element: schema_element)
+          end
+
+          # The Ruby wildcard decision for one attribute — the public
+          # arbitration surface the engine-finding reconciliation
+          # consults (the native engine's wildcard verdicts lag the
+          # Ruby semantics, wild083's union among them).
+          #
+          # @param xml_element [XmlElement]
+          # @param xml_attr [XmlAttribute]
+          # @param repository [SchemaDefinitionResolver]
+          # @return [Boolean]
+          def attribute_wildcard_admitted?(xml_element, xml_attr, repository)
+            declaration = repository.resolve(xml_element.name,
+                                             xml_element.namespace_uri)
+            wildcards = collect_any_attribute(declaration, repository,
+                                              xml_element)
+            wildcard_admission(xml_attr, xml_element, wildcards,
+                               repository).first
           end
 
           private
@@ -1170,8 +1198,18 @@ module Lutaml
           # same-type wildcards intersect (wildZ013b/c/e). A strict
           # wildcard in an admitting group still demands a declaration.
           #
+          # Under 1.1 an EXTENSION merges the layers by the spec's
+          # attribute-wildcard union (§3.4.6.2): the namespace sets
+          # unite, the excluded-name sets intersect — an attribute one
+          # layer excludes but another admits survives (wild083).
+          #
           # @return [Array(Boolean, Boolean)] [admitted, strict_undeclared]
           def wildcard_admission(xml_attr, xml_element, wildcards, repository)
+            if wildcard_union_semantics?(xml_element, repository)
+              return wildcard_union_admission(xml_attr, xml_element,
+                                              wildcards, repository)
+            end
+
             admitted = false
             strict_undeclared = false
             wildcards.each do |group|
@@ -1181,6 +1219,69 @@ module Lutaml
               end
 
               admitted = true
+              group.each do |wildcard|
+                next unless wildcard_process_mode(wildcard) == "strict" &&
+                  !attribute_declared?(xml_attr, repository)
+
+                strict_undeclared = true
+              end
+            end
+            [admitted, strict_undeclared]
+          end
+
+          # Whether the declaration's type derivation merges its
+          # attribute wildcards by the 1.1 EXTENSION union: the 1.1
+          # schema version, and a complex-content extension at the head
+          # of the derivation chain collect_any_attribute walked.
+          #
+          # @return [Boolean]
+          def wildcard_union_semantics?(xml_element, repository)
+            return false unless
+              schema_version == ValidationConfiguration::XSD_11
+            return false unless repository
+
+            declaration = repository.resolve(xml_element.name,
+                                             xml_element.namespace_uri)
+            type = declaration && repository.type_of(declaration)
+            extension = type&.complex_content&.extension
+            extension&.base.to_s.match?(/\S/)
+          end
+
+          # The union admission: the namespace sets unite across
+          # layers, the excluded-name sets intersect. strict/undeclared
+          # findings follow the strict wildcards of an ns-admitting
+          # layer.
+          #
+          # @return [Array(Boolean, Boolean)] [admitted, strict_undeclared]
+          def wildcard_union_admission(xml_attr, xml_element, wildcards,
+                                       repository)
+            return [false, false] if wildcards.empty?
+
+            ns = xml_attr.namespace_uri.to_s
+            name = xml_attr.name.to_s
+            layers = wildcards.map do |group|
+              {
+                ns_admits: group.any? do |wildcard|
+                  wildcard_namespace_admits_attribute?(wildcard,
+                                                       xml_element,
+                                                       xml_attr,
+                                                       repository)
+                end,
+                excludes: group.all? do |wildcard|
+                  wildcard_qname_excluded_attribute?(wildcard, name, ns,
+                                                     repository)
+                end,
+              }
+            end
+            admitted = layers.any? { |layer| layer[:ns_admits] } &&
+              !layers.all? { |layer| layer[:excludes] }
+            strict_undeclared = false
+            wildcards.each do |group|
+              next unless group.any? do |wildcard|
+                wildcard_namespace_admits_attribute?(wildcard, xml_element,
+                                                     xml_attr, repository)
+              end
+
               group.each do |wildcard|
                 next unless wildcard_process_mode(wildcard) == "strict" &&
                   !attribute_declared?(xml_attr, repository)
@@ -1370,11 +1471,28 @@ module Lutaml
 
           # Whether an xs:anyAttribute wildcard's namespace constraint
           # admits the attribute (attributes default to unqualified, so
-          # ##local is the common admission).
+          # ##local is the common admission). The 1.1 additions ride the
+          # shared machinery: notNamespace complements the namespace
+          # set; notQName removes exact names and globally declared
+          # ones (##defined).
           #
           # @return [Boolean]
           def wildcard_permits_attribute?(wildcard, parent, xml_attr,
                                           repository)
+            wildcard_namespace_admits_attribute?(wildcard, parent, xml_attr,
+                                                 repository) &&
+              !wildcard_qname_excluded_attribute?(wildcard,
+                                                  xml_attr.name.to_s,
+                                                  xml_attr.namespace_uri.to_s,
+                                                  repository)
+          end
+
+          # The namespace-set half of the attribute admission: the 1.0
+          # namespace list or the 1.1 notNamespace complement.
+          #
+          # @return [Boolean]
+          def wildcard_namespace_admits_attribute?(wildcard, parent, xml_attr,
+                                                   repository)
             ns = xml_attr.namespace_uri.to_s
             # The WILDCARD's own declaration namespace — a chameleon
             # document's ##other evaluates against its own (absent)
@@ -1385,24 +1503,40 @@ module Lutaml
               else
                 content_target_namespace(parent, repository).to_s
               end
-            case wildcard.namespace.to_s
-            when "##any", ""
-              true
-            when "##other"
-              !ns.empty? && ns != target
-            when "##local"
-              ns.empty?
-            when "##targetNamespace"
-              ns == target
-            else
-              # space-separated namespace list (##targetNamespace ##local
-              # allowed)
-              wildcard.namespace.to_s.split(/\s+/).any? do |entry|
-                case entry
-                when "##local" then ns.empty?
-                when "##targetNamespace" then ns == target
-                else entry == ns
+            wildcard_namespace_admits?(wildcard, ns, target, target)
+          end
+
+          # The notQName exclusions of an ATTRIBUTE wildcard: QName
+          # items (through the wildcard's own document's bindings,
+          # unprefixed = unqualified) and ##defined over the schema's
+          # global attributes. ##definedSibling is an element-wildcard
+          # token (attributes have no particle siblings).
+          #
+          # @return [Boolean]
+          def wildcard_qname_excluded_attribute?(wildcard, name, attr_ns,
+                                                 repository)
+            items = wildcard.not_qname.to_s
+            return false unless items.match?(/\S/)
+
+            items.split(/\s+/).any? do |item|
+              case item
+              when "##defined"
+                repository&.global_attribute_declared?(name,
+                                                       attr_ns) || false
+              when "##definedSibling"
+                false
+              else
+                prefix, local = item.split(":", 2)
+                if local.nil?
+                  item_ns = ""
+                  item_name = prefix
+                else
+                  item_ns =
+                    repository&.qname_prefix_namespace(wildcard,
+                                                       prefix).to_s
+                  item_name = local
                 end
+                item_name == name && item_ns == attr_ns
               end
             end
           end
