@@ -337,7 +337,68 @@ module Lutaml
             base64_valid?(value)
           when "QName"
             qname_valid?(value)
+          when "boolean"
+            boolean_valid?(value)
+          when "ID", "IDREF", "NCName", "ENTITY"
+            # Token-derived: the value space is the whitespace-
+            # collapsed form (s3_3_4v05: " asd " is the ID 'asd').
+            ncname_valid?(value.to_s.gsub(/\s+/, " ").strip)
+          when "Name"
+            name_valid?(value.to_s.gsub(/\s+/, " ").strip)
+          when "NMTOKEN"
+            nmtoken_valid?(value.to_s.gsub(/\s+/, " ").strip)
+          when "language"
+            language_valid?(value)
+          when *LIST_BASES
+            tokens = value.to_s.split
+            !tokens.empty? && tokens.all? do |token|
+              if local == "NMTOKENS"
+                nmtoken_valid?(token)
+              else
+                ncname_valid?(token)
+              end
+            end
           end
+        end
+
+        # NCName lexical pieces (Namespaces in XML): a Name with no
+        # colon. ID, IDREF and ENTITY value spaces are NCNames.
+        NAME_START = /[A-Za-z_À-￿]/
+        NAME_CHAR = /[A-Za-z0-9_.\-À-￿]/
+
+        # @return [Boolean]
+        def ncname_valid?(value)
+          value.to_s.match?(/\A#{NAME_START}#{NAME_CHAR}*\z/o)
+        end
+
+        # Name: an NCName that may carry interior colons.
+        #
+        # @return [Boolean]
+        def name_valid?(value)
+          value.to_s.match?(/\A#{NAME_START}(?:#{NAME_CHAR}|:)*\z/o)
+        end
+
+        # NMTOKEN (XSD 1.0 §3.3.6): any mix of name characters — may
+        # start with a digit and carry colons, unlike NCName.
+        #
+        # @return [Boolean]
+        def nmtoken_valid?(value)
+          value.to_s.match?(/\A[\w.:\-À-￿]+\z/)
+        end
+
+        # boolean (XSD 1.0 §3.2.2): true, false, 0, 1 — nothing else.
+        #
+        # @return [Boolean]
+        def boolean_valid?(value)
+          value.to_s.strip.match?(/\A(?:true|false|0|1)\z/)
+        end
+
+        # language (XSD 1.0 §3.3.7): RFC 3066 / BCP 47 shapes —
+        # permissive on subtag lengths (the suite's zh-Hant family).
+        #
+        # @return [Boolean]
+        def language_valid?(value)
+          value.to_s.strip.match?(/\A[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*\z/)
         end
 
         # precisionDecimal (XSD 1.1 §3.3.4): the decimal lexicals plus

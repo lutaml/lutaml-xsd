@@ -18,6 +18,8 @@ module Lutaml
         # must resolve. The scan is two-phase (all IDs first, then all
         # references), so forward references resolve.
         class IdrefResolutionRule < ValidationRule
+          include ValueSpace
+
           def category
             :identity
           end
@@ -68,18 +70,72 @@ module Lutaml
 
           # @return [void]
           def collect_element_ids(element, declaration, ids, repository)
-            # A LIST of xs:ID assigns every item (s3_3_4v15: content
-            # "b1 b2 b3" over listOfIDs = three IDs).
-            if list_of_id?(declaration, repository)
-              ids.concat(element.text_content.to_s.split)
-              return
-            end
-            return unless builtin_typed?(declaration, repository, "ID")
-
             # ID/IDREF(S) collapse whitespace (token derivation) — the
             # value space is the collapsed form, never the raw lexical
-            # (dtZ107447: " John " both sides).
-            ids.concat(element.text_content.to_s.split)
+            # (dtZ107447: " John " both sides). Lists of xs:ID assign
+            # every item (s3_3_4v15); so does any derived type whose
+            # value space includes ID — a restriction of xs:ID, a
+            # union containing it, a simpleContent extension over one
+            # (s3_3_4v03/v17/v21/v22). An element PRESENT with empty
+            # content carries its declaration's default as its value
+            # (s3_3_4v11: union_of_ids default="asd" behind the IDREF).
+            return unless
+              element_content_leaves(declaration, repository).include?("ID")
+
+            text = element.text_content.to_s
+            value = if text.strip.empty?
+                      # Empty content takes the declaration's supply —
+                      # the default when one is declared, else the
+                      # fixed value.
+                      declaration.default.to_s.match?(/\S/) ? declaration.default : declaration.fixed
+                    else
+                      text
+                    end
+            ids.concat(id_tokens(value, declaration, repository))
+          end
+
+          # The tokens of a value that actually land in the ID table.
+          # A pure-ID type makes every token an ID; a type mixing ID
+          # with other leaves (unionOfIDs) classifies each token by the
+          # FIRST member whose lexical it matches — a value read as
+          # integer or boolean is not an ID (s3_3_4ii15: the idref
+          # 'true' does not resolve beside union members
+          # integer/boolean/ID).
+          #
+          # @return [Array<String>]
+          def id_tokens(value, declaration, repository)
+            tokens = value.to_s.split
+            return tokens if tokens.empty?
+
+            spec = element_content_type_spec(declaration)
+            leaves = repository.builtin_leaf_specs(spec)
+            return tokens if leaves == %w[ID]
+
+            tokens.select { |token| union_token_is_id?(token, leaves) }
+          end
+
+          # @return [Boolean]
+          def union_token_is_id?(token, ordered_leaves)
+            ordered_leaves.any? do |leaf|
+              answer = lexical_answer(leaf, token)
+              next false if answer.nil?
+
+              return leaf == "ID" if answer
+
+              false
+            end
+          end
+
+          # @return [String, SimpleType, nil]
+          def element_content_type_spec(declaration)
+            return declaration.simple_type if declaration.simple_type
+            return declaration.type unless declaration.type.to_s.empty?
+
+            content = declaration.complex_type&.simple_content
+            part = content &&
+              (Array(content.extension).first ||
+               Array(content.restriction).first)
+            part&.base
           end
 
           # @return [void]
@@ -89,45 +145,24 @@ module Lutaml
                 candidate.name == attr.name
               end
               if instance
-                ids.concat(instance.value.to_s.split)
+                ids.concat(id_tokens(instance.value, attr, repository))
               else
                 # An absent ID attribute's default supplies the ID
                 # (s3_3_4v29: id1 default="abc" behind the IDREFs).
-                ids.concat((attr.default || attr.fixed).to_s.split)
+                ids.concat(
+                  id_tokens(attr.default || attr.fixed, attr, repository),
+                )
               end
             end
           end
 
-          # Whether the declaration's type is a whitespace list of
-          # xs:ID — inline, a named reference, or a simpleContent
-          # extension base naming one.
+          # The builtin leaves the declaration's content type derives
+          # from: a direct type reference, an inline simple type, or a
+          # simpleContent extension/restriction base.
           #
-          # @return [Boolean]
-          def list_of_id?(declaration, repository)
-            inline = declaration.simple_type&.list
-            return id_type_reference?(inline&.item_type.to_s) if inline
-
-            base = if declaration.complex_type&.simple_content&.extension
-                     declaration.complex_type.simple_content.extension
-                       .base.to_s
-                   else
-                     declaration.type.to_s
-                   end
-            local = base.split(":").last.to_s
-            return false unless local.match?(/\S/)
-
-            named = repository&.resolve_named_type(local)
-            list = if named.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType)
-                     named.list
-                   end
-            id_type_reference?(list&.item_type.to_s)
-          end
-
-          # @return [Boolean]
-          def id_type_reference?(reference)
-            parts = reference.split(":")
-            parts.size == 2 && %w[xs xsd].include?(parts.first) &&
-              parts.last == "ID"
+          # @return [Array<String>]
+          def element_content_leaves(declaration, repository)
+            repository.builtin_leaf_names(element_content_type_spec(declaration))
           end
 
           # Phase 2: every IDREF(S) value the document carries or its
@@ -217,41 +252,31 @@ module Lutaml
             )
           end
 
-          # Whether the declaration's type is the named builtin — a
-          # direct reference or an inline restriction of it.
+          # Whether the declaration's type derives from the named
+          # builtin — through restriction chains, lists, unions and
+          # named references (the repository walks the derivation tree;
+          # builtin_leaf_names answers for every form).
           #
           # @return [Boolean]
-          def builtin_typed?(declaration, _repository, name)
-            builtin_reference?(declaration.type.to_s, name) ||
-              builtin_reference?(
-                declaration.simple_type&.restriction&.base.to_s, name
-              )
-          end
-
-          # @return [Boolean]
-          def builtin_reference?(reference, name)
-            parts = reference.split(":")
-            parts.size == 2 && %w[xs xsd].include?(parts.first) &&
-              parts.last == name
+          def builtin_typed?(declaration, repository, name)
+            leaves =
+              repository.builtin_leaf_names(declaration.simple_type || declaration.type)
+            leaves.include?(name)
           end
 
           # The declaration's own attribute particles typed the builtin:
           # direct attributes, refs resolved to their declarations, and
-          # attributeGroup members.
+          # attributeGroup members — along the WHOLE derivation chain,
+          # since extension and restriction bodies carry attributes
+          # beside the base's (s3_3_4v25: the IDREFs live on the
+          # extension, the IDs on its base type).
           #
           # @return [Array<Lutaml::Xml::Schema::Xsd::Attribute>]
           def typed_attributes(schema_element, repository, name)
             type = schema_element.complex_type ||
               repository.resolve_type(schema_element)
-            return [] unless type.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
-
-            particles = Array(type.attribute)
-            Array(type.attribute_group).each do |group|
-              declaration = repository.resolve_attribute_group(
-                (group.ref || group.name).to_s.split(":").last,
-              )
-              particles.concat(Array(declaration&.attribute))
-            end
+            particles = []
+            collect_attribute_particles(type, repository, particles, 0)
 
             particles.filter_map do |particle|
               resolved = particle
@@ -265,6 +290,33 @@ module Lutaml
 
               resolved
             end
+          end
+
+          # @return [void]
+          def collect_attribute_particles(type, repository, particles, depth)
+            return if depth > 8
+            return unless type.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+
+            particles.concat(Array(type.attribute))
+            Array(type.attribute_group).each do |group|
+              declaration = repository.resolve_attribute_group(
+                (group.ref || group.name).to_s.split(":").last,
+              )
+              particles.concat(Array(declaration&.attribute))
+            end
+
+            content = type.complex_content || type.simple_content
+            part = content &&
+              (Array(content.extension).first ||
+               Array(content.restriction).first)
+            return unless part
+
+            particles.concat(Array(part.attribute))
+            base = repository.resolve_named_type(
+              part.base.to_s.split(":").last,
+            )
+            collect_attribute_particles(base, repository, particles,
+                                        depth + 1)
           end
         end
       end
