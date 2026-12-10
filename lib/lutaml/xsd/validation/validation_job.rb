@@ -30,6 +30,11 @@ module Lutaml
         # arbitrates out under a 1.1 schema dialect.
         ONE_ID_PER_ELEMENT_MARKER = /XSD 1\.0 one-ID-per-element/
 
+        # The engine's attribute-wildcard rejection names its attribute
+        # right after "attribute " (wild083's notQName finding).
+        ENGINE_WILDCARD_ATTRIBUTE =
+          /\Aattribute (.+?) is disallowed by a wildcard/
+
         # Initialize a new ValidationJob
         #
         # @param xml_content [String] The XML content to validate
@@ -60,10 +65,13 @@ module Lutaml
           )
           @rule_registry = rule_registry
           # The dialect shapes rule behavior (XSD 1.1's per-element ID
-          # confinement); rules receive it from the configuration.
-          @rule_registry.rules_for_category(:identity).each do |rule|
-            rule.schema_version = config&.schema_version if
-              rule.is_a?(Rules::IdUniquenessRule)
+          # confinement, the 1.1 wildcard semantics); rules receive it
+          # from the configuration.
+          @rule_registry.all_rules(enabled_only: false).each do |rule|
+            next unless rule.is_a?(Rules::IdUniquenessRule) ||
+              rule.is_a?(Rules::AttributeValidationRule)
+
+            rule.schema_version = config&.schema_version
           end
           @config = config
           @result_collector = ResultCollector.new(config)
@@ -182,6 +190,12 @@ module Lutaml
         #
         # @return [void]
         def arbitrate_engine_findings
+          arbitrate_engine_identity_findings
+          arbitrate_engine_wildcard_findings
+        end
+
+        # @return [void]
+        def arbitrate_engine_identity_findings
           evaluated = @rule_registry.rules_for_category(:identity)
             .find { |rule| rule.is_a?(Rules::IdentityConstraintsRule) }
             &.evaluated_constraints
@@ -193,6 +207,67 @@ module Lutaml
             name = engine_constraint_name(error.message)
             !name.nil? && evaluated.include?(name)
           end
+        end
+
+        # The engine's attribute-wildcard findings arbitrate against the
+        # Ruby decision: the native engine's wildcard semantics lag the
+        # Ruby layer's (the 1.1 extension union among them), and the
+        # Ruby rule engine stays authoritative for attribute admission.
+        # A finding survives only when the Ruby admission also rejects
+        # — or when the element or attribute cannot be re-assessed here.
+        #
+        # @return [void]
+        def arbitrate_engine_wildcard_findings
+          return unless @document
+
+          rule = @rule_registry.all_rules(enabled_only: false)
+            .find { |r| r.is_a?(Rules::AttributeValidationRule) }
+          return unless rule
+
+          resolver = SchemaDefinitionResolver.new(@repository)
+          @result_collector.errors.reject! do |error|
+            next false unless error.code == EngineContext::ENGINE_CODE
+
+            attribute = error.message.match(ENGINE_WILDCARD_ATTRIBUTE)&.[](1)
+            next false unless attribute
+
+            engine_wildcard_refuted_by_rules?(rule, resolver, error.location,
+                                              attribute)
+          end
+        end
+
+        # @return [Boolean]
+        def engine_wildcard_refuted_by_rules?(rule, resolver, location,
+                                              attribute_name)
+          element = document_element_at(location)
+          return false unless element
+
+          xml_attr = element.attributes.find { |attr| attr.name == attribute_name }
+          return false unless xml_attr
+
+          rule.attribute_wildcard_admitted?(element, xml_attr, resolver)
+        end
+
+        # The element an engine finding's path names — the engine emits
+        # bare path segments ("e"), so the lookup descends segment by
+        # segment from the root and answers the last segment's first
+        # match.
+        #
+        # @return [XmlElement, nil]
+        def document_element_at(location)
+          segments = location.to_s.split("/").reject(&:empty?)
+          return nil if segments.empty?
+
+          root = @document.root_element
+          return nil unless root
+
+          current = root.name == segments.first ? [root] : []
+          segments.drop(1).each do |segment|
+            current = current.flat_map do |element|
+              Array(element.children).select { |child| child.name == segment }
+            end
+          end
+          current.first
         end
 
         # @return [String, nil] the constraint name a DUPLICATE- or
