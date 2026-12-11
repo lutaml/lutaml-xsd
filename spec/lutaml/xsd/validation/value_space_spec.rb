@@ -71,7 +71,7 @@ RSpec.describe Lutaml::Xsd::Validation::ValueSpace do
     end
 
     it "defers types outside the value-space tables" do
-      expect(described_class.lexical_answer("xs:boolean", "maybe")).to be_nil
+      expect(described_class.lexical_answer("xs:anyURI", "maybe")).to be_nil
     end
   end
 

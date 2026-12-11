@@ -391,6 +391,34 @@ module Lutaml
         # @param local_name [String]
         # @param depth [Integer] recursion guard
         # @return [Symbol, nil]
+        # The builtin simple-type names a type spec or inline type
+        # derives from: restriction base chains, list item types and
+        # union member types — named types resolved across documents,
+        # inline list/union members descended. The ID/IDREF family
+        # reaches through every one of those forms (s3_3_4: a
+        # restriction of xs:ID, listOfIDs, unions containing xs:ID,
+        # simpleContent extensions over them).
+        #
+        # @param spec_or_type [String, SimpleType, nil] a type attribute
+        #   value ("xs:ID", "listOfIDs") or an inline simple type
+        # @return [Array<String>] builtin leaf local names
+        def builtin_leaf_names(spec_or_type)
+          builtin_leaf_specs(spec_or_type).uniq
+        end
+
+        # The builtin leaves IN DERIVATION ORDER, duplicates kept —
+        # union member order decides which member a value belongs to
+        # (XSD 1.0 §2.5.2: the first matching memberType), so ID/IDREF
+        # collection over union-derived types needs the order.
+        #
+        # @param spec_or_type [String, SimpleType, nil]
+        # @return [Array<String>]
+        def builtin_leaf_specs(spec_or_type)
+          leaves = []
+          collect_builtin_leaves(spec_or_type, leaves, 0)
+          leaves
+        end
+
         def value_space_family(local_name, depth = 0)
           return nil if depth > 10
 
@@ -415,6 +443,46 @@ module Lutaml
           value_space_family(
             named.restriction.base.to_s.split(":").last, depth + 1
           )
+        end
+
+        # @return [void]
+        def collect_builtin_leaves(spec_or_type, leaves, depth)
+          return if depth > 10
+
+          named = case spec_or_type
+                  when Lutaml::Xml::Schema::Xsd::SimpleType
+                    spec_or_type
+                  else
+                    local = spec_or_type.to_s.split(":").last.to_s
+                    return if local.empty?
+
+                    resolve_named_type(local)
+                  end
+          if named.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType)
+            if named.restriction
+              collect_builtin_leaves(named.restriction.base, leaves,
+                                     depth + 1)
+            end
+            if named.list
+              collect_builtin_leaves(named.list.item_type, leaves,
+                                     depth + 1)
+              collect_builtin_leaves(named.list.simple_type, leaves,
+                                     depth + 1)
+            end
+            union = named.union
+            if union
+              union.member_types.to_s.split(/\s+/).each do |member|
+                collect_builtin_leaves(member, leaves, depth + 1)
+              end
+              Array(union.simple_type).each do |inline|
+                collect_builtin_leaves(inline, leaves, depth + 1)
+              end
+            end
+            return
+          end
+
+          local = spec_or_type.to_s.split(":").last.to_s
+          leaves << local unless local.empty?
         end
 
         # The declared type local name of an attribute on a complex
