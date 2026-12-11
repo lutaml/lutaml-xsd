@@ -22,6 +22,12 @@ module Lutaml
       # - wildcard_match:     (child, wildcard_particle) → bool
       # - container_particles: (sequence/choice/all) → ordered particles
       # - group_particles:    (group ref) → expanded container list
+      #
+      # `open_content:` (XSD 1.1 §3.9.3) relaxes the model with the
+      # type's openContent wildcard: mode `suffix` appends an absorbing
+      # wildcard loop after the declared particles; mode `interleave`
+      # (the default) adds a wildcard self-loop at every state,
+      # admitting matched elements anywhere.
       class ContentModelMatcher
         Result = Struct.new(:matched, :fail_index, :fail_reason,
                             keyword_init: true)
@@ -37,7 +43,9 @@ module Lutaml
         MAX_ALL_MEMBERS = 12
 
         def initialize(particles, element_match:, wildcard_match:,
-                       container_particles:, group_particles:)
+                       container_particles:, group_particles:,
+                       open_content: nil)
+          @open_content = open_content
           @element_match = element_match
           @wildcard_match = wildcard_match
           @container_particles = container_particles
@@ -57,8 +65,47 @@ module Lutaml
           # compiled accepting transition across the state set.
           @transition_seq = {}.compare_by_identity
           entry, exit_state = compile_particles(particles)
+          exit_state = weave_open_content(entry, exit_state)
           @accepting << exit_state
           @start = entry
+        end
+
+        # Wires the type's openContent wildcard into the compiled
+        # automaton. mode `suffix` appends an unbounded wildcard loop
+        # after the declared chain (its exit becomes the accepting
+        # state); mode `interleave` (the default) self-loops the
+        # wildcard at every compiled state so a matched element is
+        # admitted anywhere. `none` — the explicit close — adds
+        # nothing.
+        #
+        # @return [Integer] the accepting exit state
+        def weave_open_content(entry, exit_state)
+          wildcard = @open_content&.any
+          return exit_state unless wildcard
+
+          mode = @open_content.mode.to_s
+          if mode == "none"
+            return exit_state
+          end
+
+          if mode == "suffix"
+            wc_entry = next_state
+            wc_exit = next_state
+            @transitions[wc_entry] << [:wildcard, wildcard, wc_exit]
+            @epsilons[wc_exit] << wc_entry
+            @epsilons[exit_state] << wc_entry
+            # Zero or more: an instance with no wildcard element still
+            # ends on the plain chain exit (open001.v3).
+            @epsilons[wc_entry] << wc_exit
+            return wc_exit
+          end
+
+          compiled_states = (@transitions.keys + @epsilons.keys +
+                            [entry, exit_state]).uniq
+          compiled_states.each do |state|
+            @transitions[state] << [:wildcard, wildcard, state]
+          end
+          exit_state
         end
 
         # Compile-order sequence number of a transition tuple.
