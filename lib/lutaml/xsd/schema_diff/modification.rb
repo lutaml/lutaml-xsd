@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "lutaml/model"
+require "lutaml"
 
 module Lutaml
   module Xsd

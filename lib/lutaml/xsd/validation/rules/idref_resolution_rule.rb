@@ -234,10 +234,18 @@ module Lutaml
           end
 
           # IDREF is a single value; IDREFS tokenizes on whitespace.
+          # Only tokens in IDREF's own LEXICAL space (NCName) are
+          # references — a whitespace-separated value over a
+          # list-of-IDREF may carry tokens like '29' or '97' that are
+          # not NCNames at all (id006.v01: ids/idrefs contain "23",
+          # "12", "29" — the non-NCName tokens are not references
+          # and must not report unresolved).
           #
           # @return [Array<String>]
           def reference_values(supplied)
-            supplied.to_s.strip.empty? ? [] : supplied.to_s.split
+            return [] if supplied.to_s.strip.empty?
+
+            supplied.to_s.split.select { |token| ncname_valid?(token) }
           end
 
           # @return [void]
