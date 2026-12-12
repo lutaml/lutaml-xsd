@@ -20,8 +20,9 @@ bundle exec rspec spec/lutaml/liquid_spec.rb  # Run liquid methods tests
 ## Architecture
 
 ### Entry Point
-`lib/lutaml/xsd.rb` loads the stack. The public parse entry (provided by
-lutaml-model's `Lutaml::Xml::Schema::Xsd`) is
+`lib/lutaml/xsd.rb` loads the stack (`require "lutaml"` — the
+consolidated lutaml gem, ~> 0.12). The public parse entry (provided by
+lutaml's `Lutaml::Xml::Schema::Xsd`) is
 `Lutaml::Xml::Schema::Xsd.parse(xsd, location:)`, returning a `Schema`.
 Model extensions live in `lib/lutaml/xsd/xsd_model_extensions.rb`.
 

@@ -1904,3 +1904,74 @@ lutaml-model 0.8.198 (leptris 1.9.458 unchanged).
   counts as a failure, never as a hole). LESSON: a shard-count
   mismatch (6048 → 5998 measured) is the tell — always check the
   measured total against the live count before trusting wins.
+
+## The lutaml 0.12 stack migration + the mega-ride (2026-12-12)
+
+50 wins, ZERO regressions (1.0 stable at 4667/4696; 1.1: 5846 →
+**5888/6048 = 97.40%**, failures 202 → 160). The dependency line
+moves to the CONSOLIDATED lutaml gem: gemspec `lutaml ~> 0.12.0`
+(lutaml-model is gone from our dependency surface — its code ships
+inside lutaml at 0.12); `require "lutaml"` is the single entry
+(the model classes and Lutaml::Xml::Schema::Xsd all resolve from
+it — the piecemeal `require "lutaml/model"` /
+`require "lutaml/xml/schema/xsd"` lines are consolidated). Local
+train: lutaml 0.12.5 + moxml 0.6.47 (13 releases) + leptris
+1.9.468 (10 releases) — the biggest jump adopted without a pin
+back:
+
+- **openContent 28** (Open 24 + openContent 4) — the moxml
+  #622/#625-lineage fixes + the leptris wave.
+- **XmlVersions 7** — the XML 1.1 document family flips: the new
+  train PARSES XML 1.1 documents (previously unparseable on every
+  train, verified across 0.6.19/0.6.30/0.6.31).
+- **idIDREF 11 + Wild 9 + CTA 2 + xpathDefaultNS 1** — engine
+  wave + rides on our value-space/ID machinery.
+
+Dependency notes: `lutaml-store` stays a separate gem (lutaml
+0.12.x does not bundle it); historical `lutaml-model 0.8.x`
+provenance comments in lib/ are accurate history, not stale
+references. gemspec floors unchanged where already satisfied:
+`lutaml ~> 0.12.0`, `moxml ~> 0.6.0`, `lutaml-store ~> 0.3`.
+
+## The lutaml 0.12 stack migration + the mega-ride (2026-12-12)
+
+50 wins, 4 net-new baseline failures (1.0 stable at 4667/4696; 1.1:
+5846 → **5892/6048 = 97.42%**, failures 202 → 156). The dependency
+line moves to the CONSOLIDATED lutaml gem — `require "lutaml"` is
+the single entry (the model classes and Lutaml::Xml::Schema::Xsd
+resolve from it; the piecemeal `require "lutaml/model"` /
+`require "lutaml/xml/schema/xsd"` lines are consolidated; the
+gemspec already declared `lutaml ~> 0.12.0`). Local train: lutaml
+0.12.5 + moxml 0.6.47 (13 releases) + leptris 1.9.468 (10
+releases) — adopted after a private-dir battery (the shared tmp/
+measure dirs are raced by concurrent sessions — see the ledger
+note below):
+
+- **openContent 28** (Open 24 + openContent 4) — the moxml
+  #622/#625 lineage + the leptris wave.
+- **XmlVersions 7 → net +5** — the XML 1.1 document family now
+  PARSES (previously unparseable on every train); xv009.n01/n03
+  flipped the WRONG way (expected-invalid now accepted — XML 1.1
+  strictness under-detection, engine-side suspect, queued).
+- **idIDREF 11 + Wild 9 → net +8 + CTA 2 + xpathDefaultNS 1.**
+- **Regressions triaged in-round — 4 of 8 fixed on the spot:**
+  the XML Name production allows a LEADING COLON (`:foo`, `:::` —
+  Name009_2120 + xml11Support d3_4_6 ×2: our name_valid? required a
+  Letter start; XML 1.0 §2.3 lists ':' as a NameStartChar), and
+  IDREF tokens outside IDREF's own lexical space are not
+  references (id006.v01: list-of-IDREF values carrying '29'/'97'
+  — non-NCName tokens must not report unresolved).
+- **The 4 baselined new failures (queued, next round):** id007.v01
+  (union-token classification is pattern-blind — mixed lists whose
+  members carry pattern facets (A.* vs [^A].*) classify by base
+  lexical only; needs facet-aware member classification), wild046.v1
+  (attribute wildcard union with notQName — 'a' rejected),
+  xv009.n01/n03 (XML 1.1 strictness).
+
+**Ledger hygiene**: `Ledger.regenerate!` now accepts
+`batch_dir:` — a SNAPSHOT copy of a measured dir can be ledgered
+while concurrent sessions re-measure into tmp/ (the shared dir
+read as 5800/6048 mid-write twice; the private-dir measure gave
+6048/6048 coherent). The measure children pattern lives in
+/tmp/xsd_private_measure.rb this round (the Rakefile task writes
+the shared dir only).

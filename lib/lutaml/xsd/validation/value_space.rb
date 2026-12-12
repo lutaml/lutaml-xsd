@@ -371,11 +371,14 @@ module Lutaml
           value.to_s.match?(/\A#{NAME_START}#{NAME_CHAR}*\z/o)
         end
 
-        # Name: an NCName that may carry interior colons.
+        # Name: the XML Name production — colons are NameChars AND
+        # valid name-START characters (XML 1.0 §2.3: Name ::= (Letter
+        # | '_' | ':') NameChar*), so ':foo' and ':::' are legal
+        # xs:Name values (Name009_2120, xml11Support d3_4_6).
         #
         # @return [Boolean]
         def name_valid?(value)
-          value.to_s.match?(/\A#{NAME_START}(?:#{NAME_CHAR}|:)*\z/o)
+          value.to_s.match?(/\A[A-Za-z_:À-￿](?:[A-Za-z0-9_.\-:À-￿])*\z/o)
         end
 
         # NMTOKEN (XSD 1.0 §3.3.6): any mix of name characters — may

@@ -108,12 +108,17 @@ module Lutaml
           JSON.parse(File.read(paths(version).last))
         end
 
-        # Regenerates the baseline from the current tmp/ measure.
+        # Regenerates the baseline from the measured batch dir — the
+        # live tmp/ dir by default, or a SNAPSHOT copy (a concurrent
+        # session re-measuring into tmp/ mid-read reads as a partial
+        # dir; copy it first and ledger the copy).
         #
         # @param version [String]
+        # @param batch_dir [String, nil] measured batch dir override
         # @return [Hash]
-        def regenerate!(version = DEFAULT_VERSION)
-          merged = merge_by_name(load_batches(paths(version).first))
+        def regenerate!(version = DEFAULT_VERSION, batch_dir: nil)
+          dir = batch_dir || paths(version).first
+          merged = merge_by_name(load_batches(dir))
           # A mixed/raced batch dir (stale files from a prior measure,
           # or shards tiled against a drifted enumeration) shows up as
           # a name measured twice with conflicting verdicts, or a
@@ -129,7 +134,7 @@ module Lutaml
                   "#{expected_total} live cases. " \
                   "Clean the batch dir and re-run the measure."
           end
-          excluded = load_batches(paths(version).first)
+          excluded = load_batches(dir)
             .values.flat_map { |b| b["excluded"] }.sort.uniq
           snapshot = {
             "provenance" => {
