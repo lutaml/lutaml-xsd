@@ -239,6 +239,15 @@ module Lutaml
         # @return [Boolean]
         def particle_matches_declaration?(child, particle, repository,
                                           owner_ns = nil)
+          # XSD 1.1 §4.2: a conditionally-excluded particle is inert —
+          # it matches no element (vc021/vc022).
+          if repository &&
+              (particle.is_a?(Lutaml::Xml::Schema::Xsd::Element) ||
+               particle.is_a?(Lutaml::Xsd::Element)) &&
+              !repository.vc_included?(particle)
+            return false
+          end
+
           ref = particle.ref.to_s
           if ref.empty?
             name = particle.name.to_s

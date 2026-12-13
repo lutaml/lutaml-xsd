@@ -2013,3 +2013,40 @@ REMAINING XmlVersions (13): xv009.v02 needs the XML 1.1 Name
 tables (U+2070, astral U+10000-EFFFF are XML 1.1 NameChars — our
 classes are 1.0-shaped and version-blind); xv100* are the
 XML-1.0-vs-1.1 document-declaration family.
+
+## The wiring round (2026-12-13): IC `ref`, component vc:*, lax CTA admission
+
+9 wins, ZERO regressions (1.0 stable 4667/4696; 1.1: 5895 →
+**5904/6048 = 97.61%**, failures 153 → 144). Three wirings of the
+mappings the 0.8.198/0.12 model delivery shipped:
+
+- **Identity-constraint `ref`** (Id/id040/id043): the resolver
+  indexes every NAMED constraint — top-level AND element-scoped
+  (the suite's unique-clause lives on the sibling chap particle,
+  not the schema root) — and the rule resolves a ref'd constraint
+  to that definition before evaluating. Refactor hazard caught by
+  rspec: the owner DECLARATION (schema-side field descents) must
+  thread through the evaluation separately from the instance
+  element.
+- **Component-level conditional inclusion** (VC/vc011-022 +
+  conditionalInclusion + IBM vc_007): the resolver gains
+  schema_version (threaded RuleEngine ← ValidationJob) and
+  vc_included? — a declaration whose condition fails is INERT at
+  every consumption site (the index guards, the shared particle
+  matcher, the attribute-rule collection). The §4.2 quantifiers:
+  typeAvailable/facetAvailable require ALL named items available;
+  the Unavailable forms require ANY unavailable. Availability is
+  STRICT (the lenient resolution fallback must not make unknown
+  types look available; a builtin PREFIX is not enough — the name
+  must be in the builtin table, with xs:error the 1.1-only entry).
+  xs:error's value space is EMPTY (any value violates it).
+- **Lax CTA admission** (vc_007_3): an attribute declared by one of
+  the element's alternative types is admitted by the Ruby rule —
+  the engine (additive, authoritative for the CTA composition)
+  still rejects non-selected applications. Admission only, never
+  requirement.
+
+PROBE ARTIFACT recorded: family sweeps comparing against
+`Case#expected` mislabel version-split cases — compare against
+`expected_for(version)` (vc001.n1 "failed" a sweep while passing
+the ledger).

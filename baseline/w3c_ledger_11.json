@@ -1,9 +1,9 @@
 {
   "provenance": {
     "generated": "2026-12-13",
-    "git": "cb91f28"
+    "git": "6c8f5b6"
   },
-  "passed": 5895,
+  "passed": 5904,
   "total": 6048,
   "failures": [
     "All/all004/all004.n02.xml",
@@ -35,8 +35,6 @@
     "Complex/complex011/complex011.v1.xml",
     "Complex/unique003/unique003.n1.xml",
     "DataTypes_w3c/gMonth_pattern001_1274/gMonth_pattern001_1274.v",
-    "Id/id040/id040.n02.xml",
-    "Id/id043/id043.n02.xml",
     "Missing/missing006/missing006.n1.xml",
     "Open/open002/open002.v1.xml",
     "Open/open002/open002.v2.xml",
@@ -102,11 +100,6 @@
     "Subsgroup/subsgroup001/subsgroup001.v1.xml",
     "Subsgroup/subsgroup002/subsgroup002.v1.xml",
     "TargetNS/target001/target001.v1.xml",
-    "VC/vc011/vc011.n1.xml",
-    "VC/vc012/vc012.n1.xml",
-    "VC/vc014/vc014.n1.xml",
-    "VC/vc021/vc021.n1.xml",
-    "VC/vc022/vc022.n1.xml",
     "Wild/wild046/wild046.v1.xml",
     "Wild/wild074/wild074.v1.xml",
     "XmlVersions/xv005/xv005.v01.xml",
@@ -130,7 +123,6 @@
     "assertion/d4_3_15ii17/d4_3_15ii17i",
     "assertion/d4_3_15ii31/d4_3_15ii31i",
     "assertion/d4_3_15ii32/d4_3_15ii32i",
-    "conditionalInclusion/s4_2_2v01/s4_2_2v01i",
     "constraintsOnAttribute/s3_2_3v01/s3_2_3v01i",
     "constraintsOnAttribute/s3_2_3v04/s3_2_3v04i",
     "date/d3_3_10v01/d3_3_10v01i",
@@ -157,7 +149,6 @@
     "targetNamespace/targetNamespace_005/targetNamespace_005_2",
     "typeAlternativesMixed/typeAlternatives_001/typeAlternatives_001_2",
     "union/s3_16_2v07/s3_16_2v07i",
-    "vc/vc_007/vc_007_3",
     "xpathDefaultNSonKeyKeyRefUnique/s3_11_2v06/s3_11_2v06i"
   ],
   "excluded": []
