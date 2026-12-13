@@ -1975,3 +1975,41 @@ read as 5800/6048 mid-write twice; the private-dir measure gave
 6048/6048 coherent). The measure children pattern lives in
 /tmp/xsd_private_measure.rb this round (the Rakefile task writes
 the shared dir only).
+
+## The train-regression round (2026-12-13): XSD whitespace, member patterns, name tables
+
+3 wins, ZERO regressions (1.0 stable 4667/4696; 1.1: 5892 →
+**5895/6048 = 97.47%**, failures 156 → 153). The four baselined
+new-train failures close three ways:
+
+- **XSD whitespace is the XML S production STRICTLY** (xv009.n01):
+  ValueSpace gains XSD_WHITESPACE (`#x20 #x9 #xD #xA`) with
+  xsd_collapse / xsd_split, and EVERY value tokenization site
+  converts off Ruby's `\s` — which additionally admits #xB, #xC,
+  #x85 and the Unicode line/paragraph separators, so lists split
+  where XSD sees one token ("ABC&#xc;DEF" is ONE invalid NMTOKEN).
+  Sites: the token-derived lexicals, list bases, base64/hexBinary
+  whitespace stripping, the whiteSpace facet validator, list-item
+  and fixed-value tokenization in the type/attribute rules, and
+  the ID/IDREF token paths.
+- **Union-token classification honors member PATTERNS** (id007.v01):
+  the resolver's builtin_member_guards returns [leaf, patterns] in
+  derivation order — patterns accumulate down a restriction chain —
+  and a token belongs to the first member whose base lexical AND
+  patterns accept it (a member restricting xs:IDREF with pattern
+  "A.*" claims only A-prefixed tokens; "B001" belongs to the next
+  member).
+- **The name lexicals exclude the never-NameChars** (xv009.n03):
+  NCName/Name/NMTOKEN share name_lexical? — start character, then
+  NameChars none of them on NAME_EXCLUDED (×, ÷, the space/line/
+  paragraph separators U+2000-200F/U+2028-202F/U+205F/U+3000, the
+  BOM). The broad À-￿ range admitted U+2028 as a NameChar.
+- **wild046.v1 is MODEL-GATED**: an element carrying an
+  `xmlns:*` declaration on ITSELF is dropped at parse (xs:any,
+  xs:attribute, xs:anyAttribute alike) — filed lutaml#1606 (the
+  model repo is now lutaml/lutaml; lutaml-model redirects).
+
+REMAINING XmlVersions (13): xv009.v02 needs the XML 1.1 Name
+tables (U+2070, astral U+10000-EFFFF are XML 1.1 NameChars — our
+classes are 1.0-shaped and version-blind); xv100* are the
+XML-1.0-vs-1.1 document-declaration family.

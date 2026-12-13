@@ -342,15 +342,15 @@ module Lutaml
           when "ID", "IDREF", "NCName", "ENTITY"
             # Token-derived: the value space is the whitespace-
             # collapsed form (s3_3_4v05: " asd " is the ID 'asd').
-            ncname_valid?(value.to_s.gsub(/\s+/, " ").strip)
+            ncname_valid?(xsd_collapse(value))
           when "Name"
-            name_valid?(value.to_s.gsub(/\s+/, " ").strip)
+            name_valid?(xsd_collapse(value))
           when "NMTOKEN"
-            nmtoken_valid?(value.to_s.gsub(/\s+/, " ").strip)
+            nmtoken_valid?(xsd_collapse(value))
           when "language"
             language_valid?(value)
           when *LIST_BASES
-            tokens = value.to_s.split
+            tokens = xsd_split(value)
             !tokens.empty? && tokens.all? do |token|
               if local == "NMTOKENS"
                 nmtoken_valid?(token)
@@ -364,11 +364,44 @@ module Lutaml
         # NCName lexical pieces (Namespaces in XML): a Name with no
         # colon. ID, IDREF and ENTITY value spaces are NCNames.
         NAME_START = /[A-Za-z_À-￿]/
+        NAME_START_WITH_COLON = /[A-Za-z_:À-￿]/
         NAME_CHAR = /[A-Za-z0-9_.\-À-￿]/
+        NAME_CHAR_WITH_COLON = /[A-Za-z0-9_.\-:À-￿]/
+
+        # Characters inside the broad À-￿ range that are NEVER XML
+        # NameChars in any XML version: the multiply/divide signs, the
+        # space/line/paragraph separators, and the BOM (xv009.n03:
+        # "ABC&#x2028;DEF" is ONE invalid NMTOKEN, not two valid ones).
+        NAME_EXCLUDED = /[\u00D7\u00F7\u2000-\u200F\u2028-\u202F\u205F\u3000\uFEFF]/
+
+        # XSD whitespace is the XML S production STRICTLY — #x20, #x9,
+        # #xD, #xA. Ruby's \s additionally admits #xB, #xC, #x85 and
+        # the Unicode line/paragraph separators, so a list tokenized
+        # on \s splits where XSD sees ONE token: "ABC&#xc;DEF" and
+        # "ABC&#x2028;DEF" are single invalid NMTOKENs under XML 1.1
+        # (xv009.n01/n03), not two valid ones.
+        XSD_WHITESPACE = /[ \t\r\n]/
+        XSD_WHITESPACE_RUN = /[ \t\r\n]+/
+
+        # collapse: XSD runs become one space, leading/trailing
+        # XSD space removed — other whitespace characters are VALUE
+        # characters and survive.
+        #
+        # @return [String]
+        def xsd_collapse(value)
+          value.to_s.gsub(XSD_WHITESPACE_RUN, " ").delete_prefix(" ").delete_suffix(" ")
+        end
+
+        # List itemization on XSD whitespace only.
+        #
+        # @return [Array<String>]
+        def xsd_split(value)
+          value.to_s.split(XSD_WHITESPACE_RUN, -1).reject(&:empty?)
+        end
 
         # @return [Boolean]
         def ncname_valid?(value)
-          value.to_s.match?(/\A#{NAME_START}#{NAME_CHAR}*\z/o)
+          name_lexical?(value, NAME_START, NAME_CHAR)
         end
 
         # Name: the XML Name production — colons are NameChars AND
@@ -378,7 +411,21 @@ module Lutaml
         #
         # @return [Boolean]
         def name_valid?(value)
-          value.to_s.match?(/\A[A-Za-z_:À-￿](?:[A-Za-z0-9_.\-:À-￿])*\z/o)
+          name_lexical?(value, NAME_START_WITH_COLON, NAME_CHAR_WITH_COLON)
+        end
+
+        # The shared NCName/Name shape: a start character, then only
+        # NameChars — none on the never-admitted list.
+        #
+        # @return [Boolean]
+        def name_lexical?(value, start_klass, char_klass)
+          text = value.to_s
+          return false if text.empty?
+          return false unless start_klass.match?(text[0])
+
+          text.chars.all? do |ch|
+            char_klass.match?(ch) && !NAME_EXCLUDED.match?(ch)
+          end
         end
 
         # NMTOKEN (XSD 1.0 §3.3.6): any mix of name characters — may
@@ -386,7 +433,12 @@ module Lutaml
         #
         # @return [Boolean]
         def nmtoken_valid?(value)
-          value.to_s.match?(/\A[\w.:\-À-￿]+\z/)
+          text = value.to_s
+          !text.empty? &&
+            text.chars.all? do |ch|
+              NAME_CHAR_WITH_COLON.match?(ch) &&
+                !NAME_EXCLUDED.match?(ch)
+            end
         end
 
         # boolean (XSD 1.0 §3.2.2): true, false, 0, 1 — nothing else.
@@ -508,7 +560,7 @@ module Lutaml
         end
 
         def base64_valid?(value)
-          cleaned = value.to_s.gsub(/\s+/, "")
+          cleaned = value.to_s.gsub(XSD_WHITESPACE, "")
           return true if cleaned.empty?
 
           (cleaned.length % 4).zero? && cleaned.match?(BASE64_LEXICAL)
@@ -659,7 +711,7 @@ module Lutaml
           when "hexBinary"
             text.length / 2
           when "base64Binary"
-            cleaned = text.gsub(/\s+/, "")
+            cleaned = text.gsub(XSD_WHITESPACE, "")
             (cleaned.length * 3 / 4) - cleaned.count("=")
           when *LIST_BASES
             text.split(/\s+/).reject(&:empty?).length

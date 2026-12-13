@@ -80,7 +80,7 @@ module Lutaml
             # First replace tabs, newlines, carriage returns with spaces
             result = replace_whitespace(value)
             # Then collapse multiple spaces to single space
-            result = result.gsub(/\s+/, " ")
+            result = result.gsub(ValueSpace::XSD_WHITESPACE_RUN, " ")
             # Finally trim leading and trailing whitespace
             result.strip
           end

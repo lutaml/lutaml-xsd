@@ -1,9 +1,9 @@
 {
   "provenance": {
-    "generated": "2026-12-12",
-    "git": "d06dca7"
+    "generated": "2026-12-13",
+    "git": "cb91f28"
   },
-  "passed": 5892,
+  "passed": 5895,
   "total": 6048,
   "failures": [
     "All/all004/all004.n02.xml",
@@ -35,7 +35,6 @@
     "Complex/complex011/complex011.v1.xml",
     "Complex/unique003/unique003.n1.xml",
     "DataTypes_w3c/gMonth_pattern001_1274/gMonth_pattern001_1274.v",
-    "Id/id007/id007.v01.xml",
     "Id/id040/id040.n02.xml",
     "Id/id043/id043.n02.xml",
     "Missing/missing006/missing006.n1.xml",
@@ -114,8 +113,6 @@
     "XmlVersions/xv006/xv006.v01.xml",
     "XmlVersions/xv007/xv007.v01.xml",
     "XmlVersions/xv008/xv008.v01.xml",
-    "XmlVersions/xv009/xv009.n01.xml",
-    "XmlVersions/xv009/xv009.n03.xml",
     "XmlVersions/xv009/xv009.v02.xml",
     "XmlVersions/xv100c/xv100c.c.xml",
     "XmlVersions/xv100c/xv100c.i.xml",

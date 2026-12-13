@@ -691,7 +691,7 @@ module Lutaml
           def canonical_lexical(value, rule)
             case rule
             when :collapse
-              value.to_s.gsub(/\s+/, " ").strip
+              xsd_collapse(value)
             when :replace
               value.to_s.gsub(/[\t\n\r]/, " ")
             else
@@ -844,7 +844,7 @@ module Lutaml
                         else
                           repository&.resolve_named_type(local)
                         end
-            items = value.to_s.split(/\s+/).reject(&:empty?)
+            items = xsd_split(value)
             items.each do |item|
               violation =
                 if item_type
@@ -864,7 +864,7 @@ module Lutaml
           end
 
           def union_violation(value, union, repository, depth)
-            members = union.member_types.to_s.split(/\s+/)
+            members = union.member_types.to_s.split(ValueSpace::XSD_WHITESPACE_RUN)
             violations = members.filter_map do |ref|
               if builtin_type_name?(ref)
                 builtin_violation(ref, value)
@@ -1023,7 +1023,7 @@ module Lutaml
             # pattern matches the normalized lexical (pdecimal007:
             # " NaN " collapses to "NaN").
             candidate = if precision_decimal_base?(restriction, repository)
-                          value.to_s.strip.split(/\s+/).join(" ")
+                          xsd_collapse(value)
                         else
                           value.to_s
                         end
