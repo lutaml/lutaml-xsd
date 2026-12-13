@@ -24,6 +24,8 @@ module Lutaml
         # surfacing under a sibling element violates (id003.n01/.n02,
         # id001.n01).
         class IdUniquenessRule < ValidationRule
+          include ValueSpace
+
           # The dialect the document is assessed against — the
           # ValidationJob wires this from the configuration before the
           # identity pass.
@@ -173,7 +175,7 @@ module Lutaml
             return [] if text.strip.empty?
 
             if list_of_id?(schema_element, repository)
-              return text.split(/\s+/).reject(&:empty?)
+              return xsd_split(text)
             end
             return [] unless id_typed?(schema_element, repository)
 

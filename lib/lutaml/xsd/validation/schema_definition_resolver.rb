@@ -419,6 +419,66 @@ module Lutaml
           leaves
         end
 
+        # The builtin leaves WITH the contributing member's own
+        # constraining PATTERNS, in derivation order: [leaf, patterns].
+        # Union-token classification must honor a member's pattern
+        # facet, not only its base lexical — a member restricting
+        # xs:IDREF with pattern "A.*" claims only A-prefixed tokens,
+        # so "B001" in that union belongs to the NEXT member (id007's
+        # mixed ID/IDREF lists).
+        #
+        # @param spec_or_type [String, SimpleType, nil]
+        # @return [Array(Array(String, Array<String>))] [leaf, patterns]
+        def builtin_member_guards(spec_or_type)
+          guards = []
+          collect_member_guards(spec_or_type, guards, 0, [])
+          guards
+        end
+
+        # @return [void]
+        def collect_member_guards(spec_or_type, guards, depth, patterns)
+          return if depth > 10
+
+          named = case spec_or_type
+                  when Lutaml::Xml::Schema::Xsd::SimpleType
+                    spec_or_type
+                  else
+                    local = spec_or_type.to_s.split(":").last.to_s
+                    return if local.empty?
+
+                    resolve_named_type(local)
+                  end
+          if named.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType)
+            # Patterns accumulate down a restriction chain: a member's
+            # own pattern AND its bases' all apply to its tokens.
+            own = patterns +
+              Array(named.restriction&.pattern).filter_map(&:value)
+            if named.restriction
+              collect_member_guards(named.restriction.base, guards,
+                                    depth + 1, own)
+            end
+            if named.list
+              collect_member_guards(named.list.item_type, guards,
+                                    depth + 1, [])
+              collect_member_guards(named.list.simple_type, guards,
+                                    depth + 1, [])
+            end
+            union = named.union
+            if union
+              union.member_types.to_s.split(/\s+/).each do |member|
+                collect_member_guards(member, guards, depth + 1, [])
+              end
+              Array(union.simple_type).each do |inline|
+                collect_member_guards(inline, guards, depth + 1, [])
+              end
+            end
+            return
+          end
+
+          local = spec_or_type.to_s.split(":").last.to_s
+          guards << [local, patterns] unless local.empty?
+        end
+
         def value_space_family(local_name, depth = 0)
           return nil if depth > 10
 

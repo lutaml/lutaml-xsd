@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../validation_rule"
+require_relative "../xsd_regex"
 
 module Lutaml
   module Xsd
@@ -100,29 +101,43 @@ module Lutaml
           # FIRST member whose lexical it matches — a value read as
           # integer or boolean is not an ID (s3_3_4ii15: the idref
           # 'true' does not resolve beside union members
-          # integer/boolean/ID).
+          # integer/boolean/ID). A member's own PATTERN facet decides
+          # membership too: a member restricting xs:IDREF with
+          # pattern "A.*" claims only A-prefixed tokens, so "B001"
+          # there belongs to the next member (id007's mixed lists).
           #
           # @return [Array<String>]
           def id_tokens(value, declaration, repository)
-            tokens = value.to_s.split
+            tokens = xsd_split(value)
             return tokens if tokens.empty?
 
             spec = element_content_type_spec(declaration)
-            leaves = repository.builtin_leaf_specs(spec)
-            return tokens if leaves == %w[ID]
+            guards = repository.builtin_member_guards(spec)
+            return tokens if guards.map(&:first).uniq == %w[ID]
 
-            tokens.select { |token| union_token_is_id?(token, leaves) }
+            tokens.select { |token| union_token_is_id?(token, guards) }
           end
 
+          # @param guards [Array(Array(String, Array<String>))]
+          #   [leaf, patterns] per member, in derivation order
           # @return [Boolean]
-          def union_token_is_id?(token, ordered_leaves)
-            ordered_leaves.any? do |leaf|
+          def union_token_is_id?(token, guards)
+            guards.any? do |leaf, patterns|
               answer = lexical_answer(leaf, token)
-              next false if answer.nil?
+              next false if answer.nil? || !answer
+              next false unless member_patterns_accept?(patterns, token)
 
-              return leaf == "ID" if answer
+              return leaf == "ID"
+            end
+            false
+          end
 
-              false
+          # Whether every XSD pattern of the member accepts the token.
+          #
+          # @return [Boolean]
+          def member_patterns_accept?(patterns, token)
+            patterns.all? do |pattern|
+              token.to_s.match?(XsdRegex.to_regexp(pattern))
             end
           end
 
@@ -245,7 +260,7 @@ module Lutaml
           def reference_values(supplied)
             return [] if supplied.to_s.strip.empty?
 
-            supplied.to_s.split.select { |token| ncname_valid?(token) }
+            xsd_split(supplied).select { |token| ncname_valid?(token) }
           end
 
           # @return [void]

@@ -289,7 +289,7 @@ module Lutaml
           end
 
           def union_member_derived?(override, union_base, repository, depth)
-            members = union_base.union.member_types.to_s.split(/\s+/)
+            members = union_base.union.member_types.to_s.split(ValueSpace::XSD_WHITESPACE_RUN)
               .map { |m| m.split(":").last }.reject(&:empty?)
             return false if depth > 10
 
@@ -340,7 +340,7 @@ module Lutaml
             tokens = effective_block_tokens(schema_element, repository)
             declared = repository&.resolve_named_type(declared_local)
             if declared.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
-              tokens += declared.block.to_s.split(/\s+/)
+              tokens += declared.block.to_s.split(ValueSpace::XSD_WHITESPACE_RUN)
             end
             return false if tokens.empty?
             return false unless tokens.include?("#all") ||
@@ -814,8 +814,8 @@ module Lutaml
             item_union = inline_item_union(simple.list, repository)
             return false unless item_union
 
-            left = value.split
-            right = fixed.split
+            left = xsd_split(value)
+            right = xsd_split(fixed)
             return false unless left.size == right.size
 
             left.zip(right).all? do |a, b|
@@ -875,7 +875,7 @@ module Lutaml
           #
           # @return [Array, nil]
           def named_list_member_key(named, lexical, repository)
-            items = lexical.to_s.strip.split
+            items = xsd_split(lexical)
             item_local = named.list.item_type.to_s.split(":").last
             keys = items.map do |item|
               key = ValueSpace.union_member_value_key(item_local, item)
@@ -924,7 +924,7 @@ module Lutaml
           def canonical(value, rule)
             case rule
             when :collapse
-              value.to_s.gsub(/\s+/, " ").strip
+              xsd_collapse(value)
             when :replace
               value.to_s.gsub(/[\t\n\r]/, " ")
             else
@@ -1017,7 +1017,7 @@ module Lutaml
           # @return [void]
           def validate_list_item_facets(value, restriction, xml_element,
                                         collector)
-            collapsed = value.to_s.gsub(/\s+/, " ").strip
+            collapsed = xsd_collapse(value)
             collapsed.split.each do |item|
               validate_pattern_facets(item, restriction, xml_element,
                                       collector)
@@ -1176,7 +1176,7 @@ module Lutaml
           def facet_value(value, restriction)
             case whitespace_mode_for_facets(restriction)
             when :collapse
-              value.to_s.gsub(/\s+/, " ").strip
+              xsd_collapse(value)
             when :replace
               value.to_s.gsub(/[\t\n\r]/, " ")
             else
@@ -1473,7 +1473,7 @@ module Lutaml
                       member.restriction.base.to_s.split(":").last,
                       repository,
                     )
-                  member_value = value.to_s.gsub(/\s+/, " ").strip
+                  member_value = xsd_collapse(value)
                 end
                 # The inline restriction's own facets never re-check the
                 # base lexical: gate on it first — a member whose base
