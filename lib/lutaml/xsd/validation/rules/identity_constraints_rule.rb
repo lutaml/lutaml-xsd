@@ -89,26 +89,23 @@ module Lutaml
             collected = @collected_keys ||= {}
 
             Array(schema_element.key).each do |constraint|
-              evaluated_constraints << constraint.name.to_s if constraint.name
-              values = collect_values(xml_element, constraint, collector,
-                                      repository, target_ns, :key,
-                                      schema_element)
-              report_duplicates(collector, xml_element, constraint, values,
-                                "duplicate_key_violation")
-              collected[constraint.name] = values if constraint.name
+              evaluate_constraint(
+                constraint, :key, xml_element, collector, repository,
+                target_ns, collected, schema_element
+              )
             end
 
             Array(schema_element.unique).each do |constraint|
-              evaluated_constraints << constraint.name.to_s if constraint.name
-              values = collect_values(xml_element, constraint, collector,
-                                      repository, target_ns, :unique,
-                                      schema_element)
-              report_duplicates(collector, xml_element, constraint, values,
-                                "duplicate_unique_violation")
-              collected[constraint.name] = values if constraint.name
+              evaluate_constraint(
+                constraint, :unique, xml_element, collector, repository,
+                target_ns, collected, schema_element
+              )
             end
 
             Array(schema_element.keyref).each do |constraint|
+              constraint = resolve_constraint_reference(constraint,
+                                                        repository,
+                                                        target_ns)
               evaluated_constraints << constraint.name.to_s if constraint.name
               referred = refer_name(constraint) && collected[refer_name(constraint)]
               next if referred.nil?
@@ -128,6 +125,49 @@ module Lutaml
                 )
               end
             end
+          end
+
+          # One constraint's evaluation: a constraint carrying `ref`
+          # resolves to the TOP-LEVEL definition it names (XSD 1.1
+          # §3.11.2 — id040/id043's constraint-by-reference); the
+          # global's name/selector/fields govern.
+          #
+          # @param owner_element [Object] the DECLARATION the
+          #   constraint lives on (schema-side field descents read it)
+          # @return [void]
+          def evaluate_constraint(constraint, kind, xml_element, collector,
+                                  repository, target_ns, collected,
+                                  owner_element)
+            constraint = resolve_constraint_reference(constraint,
+                                                      repository,
+                                                      target_ns)
+            evaluated_constraints << constraint.name.to_s if constraint.name
+            values = collect_values(xml_element, constraint, collector,
+                                    repository, target_ns, kind,
+                                    owner_element)
+            code = if kind == :key
+                     "duplicate_key_violation"
+                   else
+                     "duplicate_unique_violation"
+                   end
+            report_duplicates(collector, xml_element, constraint, values,
+                              code)
+            collected[constraint.name] = values if constraint.name
+          end
+
+          # The referenced global for a constraint with a non-empty
+          # `ref`; the constraint itself when the reference is absent
+          # or unresolvable.
+          #
+          # @return [Key, Unique, Keyref]
+          def resolve_constraint_reference(constraint, repository,
+                                           target_ns)
+            reference = constraint.ref.to_s
+            return constraint unless reference.match?(/\S/)
+
+            repository&.resolve_identity_constraint(
+              reference.split(":").last, target_ns
+            ) || constraint
           end
 
           # The adapted form of a namespace-prefixed wildcard attribute

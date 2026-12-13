@@ -131,6 +131,7 @@ module Lutaml
           return unless root
 
           resolver = SchemaDefinitionResolver.new(@repository)
+          resolver.schema_version = @config&.schema_version
           return if resolver.resolve(root.name, root.namespace_uri)
           return if overridable_root?(root, resolver)
 
@@ -225,6 +226,7 @@ module Lutaml
           return unless rule
 
           resolver = SchemaDefinitionResolver.new(@repository)
+          resolver.schema_version = @config&.schema_version
           @result_collector.errors.reject! do |error|
             next false unless error.code == EngineContext::ENGINE_CODE
 
@@ -359,7 +361,8 @@ module Lutaml
         def parse_xml
           @navigator = XmlNavigator.new(@xml_content)
           @document = @navigator.document
-          @rule_engine = RuleEngine.new(@rule_registry, @result_collector)
+          @rule_engine = RuleEngine.new(@rule_registry, @result_collector,
+                                        @config&.schema_version)
         rescue Moxml::ParseError => e
           @result_collector.add_error(
             ValidationError.new(

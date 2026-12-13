@@ -33,9 +33,14 @@ module Lutaml
         #
         # @param registry [RuleRegistry] The rule registry
         # @param collector [ResultCollector] The result collector
-        def initialize(registry, collector)
+        # The assessment dialect — threaded into the resolver so
+        # component-level conditional inclusion evaluates against it.
+        attr_accessor :schema_version
+
+        def initialize(registry, collector, schema_version = nil)
           @registry = registry
           @collector = collector
+          @schema_version = schema_version
         end
 
         # Execute all rules in a specific category
@@ -51,6 +56,7 @@ module Lutaml
           return if rules.empty?
 
           resolver = SchemaDefinitionResolver.new(repository)
+          resolver.schema_version = schema_version
           walk_elements(document) do |xml_element, parent, subtree_suppressed|
             # A skip wildcard anywhere up the ancestor chain forbids
             # assessment of the whole subtree (XSD 1.0 §3.9.4.2) —

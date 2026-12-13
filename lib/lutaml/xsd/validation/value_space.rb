@@ -333,6 +333,11 @@ module Lutaml
               match[4].nil?)
           when "precisionDecimal"
             precision_decimal_valid?(value)
+          when "error"
+            # xs:error (XSD 1.1 §3.2.3): the type with an EMPTY value
+            # space — no lexical is a valid value (vc014: y="" against
+            # type xs:error is a type violation).
+            false
           when "base64Binary"
             base64_valid?(value)
           when "QName"

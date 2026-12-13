@@ -36,7 +36,18 @@ module Lutaml
           Lutaml::Xml::Schema::Xsd::All => %i[element].freeze,
         }.freeze
         CONTENT_KINDS = %i[complex_content simple_content].freeze
+        IDENTITY_CONSTRAINT_KINDS = %i[key unique keyref].freeze
         CONTENT_PART_KINDS = %i[extension restriction].freeze
+
+        # The XSD constraining facets this processor implements —
+        # names outside the set are unavailable for the §4.2 facet
+        # conditions.
+        AVAILABLE_FACETS = %w[
+          length minLength maxLength pattern enumeration whiteSpace
+          totalDigits fractionDigits maxInclusive maxExclusive
+          minInclusive minExclusive explicitTimezone assertions
+          minScale maxScale
+        ].freeze
 
         # Child accessors the xmlns-descend walks per container class.
         DESCEND_CONTAINER_ACCESSORS = {
@@ -265,6 +276,165 @@ module Lutaml
             kind == :top && namespace_matches?(namespace, namespace_uri)
           end
           exact&.first
+        end
+
+        # The identity constraint definition a constraint `ref` names
+        # (XSD 1.1 §3.11.2, constraint by reference — id040/id043's
+        # appx carries `<xs:unique ref="s:unique-clause"/>`). Named
+        # constraints are schema-scoped: the referenced definition may
+        # be top-level OR live on another element declaration (the
+        # suite's unique-clause is defined on the sibling chap
+        # particle). Resolution is by local name across every indexed
+        # declaration, preferring the referring document's namespace.
+        #
+        # @param local_name [String]
+        # @param namespace_uri [String, nil] the referring document's
+        #   target namespace
+        # @return [Key, Unique, Keyref, nil]
+        def resolve_identity_constraint(local_name, namespace_uri)
+          return nil if local_name.to_s.empty?
+
+          candidates = named_constraints[local_name]
+          return nil if candidates.empty?
+
+          matched = candidates.find do |_constraint, owner|
+            namespace_matches?(target_namespace_for(owner), namespace_uri)
+          end
+          (matched || candidates.first).first
+        end
+
+        # Every NAMED identity constraint in the repository, keyed by
+        # name, with its owning declaration (the owner's target
+        # namespace decides reference matches).
+        #
+        # @return [Hash{String => Array(Array(constraint, owner))}]
+        def named_constraints
+          @named_constraints ||= begin
+            index = Hash.new { |hash, key| hash[key] = [] }
+            @elements.each_value do |entries|
+              entries.each do |element, _namespace, _kind|
+                IDENTITY_CONSTRAINT_KINDS.each do |kind|
+                  Array(element.public_send(kind)).each do |constraint|
+                    name = constraint.name.to_s
+                    index[name] << [constraint, element] unless name.empty?
+                  end
+                end
+              end
+            end
+            schemas.each do |document|
+              IDENTITY_CONSTRAINT_KINDS.each do |kind|
+                Array(document.public_send(kind)).each do |constraint|
+                  name = constraint.name.to_s
+                  index[name] << [constraint, document] unless name.empty?
+                end
+              end
+            end
+            index
+          end
+        end
+
+        # The assessment dialect — wired by the job's plumbing (the
+        # rule engine threads its own). Component-level conditional
+        # inclusion (XSD 1.1 §4.2) evaluates against it.
+        attr_writer :schema_version
+
+        # @return [String]
+        def schema_version
+          @schema_version ||
+            ValidationConfiguration::DEFAULT_SCHEMA_VERSION
+        end
+
+        # @return [Float]
+        def version_number
+          @version_number ||= schema_version.to_f
+        end
+
+        # XSD 1.1 §4.2 conditional inclusion at the COMPONENT level: a
+        # declaration whose vc: condition fails against the assessment
+        # version is INERT — it contributes nothing (vc011's
+        # vc:typeUnavailable="xs:integer" names a type every conforming
+        # processor has, so under 1.1 that attribute does not exist).
+        #
+        # @param component [#vc_min_version, ...]
+        # @return [Boolean]
+        def vc_included?(component)
+          min = component.vc_min_version.to_s
+          max = component.vc_max_version.to_s
+          return false if min.match?(/\S/) && version_number < min.to_f
+          return false if max.match?(/\S/) && version_number > max.to_f
+
+          vc_names_satisfy?(component.vc_type_unavailable,
+                            :unavailable_type?, all: false) &&
+            vc_names_satisfy?(component.vc_type_available,
+                              :available_type?, all: true) &&
+            vc_names_satisfy?(component.vc_facet_unavailable,
+                              :unavailable_facet?, all: false) &&
+            vc_names_satisfy?(component.vc_facet_available,
+                              :available_facet?, all: true)
+        end
+
+        # A version condition on a NAME LIST: the declaration survives
+        # only if at least one listed type/facet has the required
+        # availability (§4.2: typeUnavailable="A B" keeps the
+        # declaration when ANY of A/B is unavailable). An empty
+        # condition includes.
+        #
+        # The §4.2 quantifiers: the *Available forms require ALL named
+        # items available; the *Unavailable forms require ANY named item
+        # unavailable (vc012: typeAvailable with one unknown type
+        # excludes; vc011: typeUnavailable naming an available type
+        # excludes).
+        #
+        # @return [Boolean]
+        def vc_names_satisfy?(condition, predicate, all:)
+          list = condition.to_s.split(/\s+/).reject(&:empty?)
+          return true if list.empty?
+
+          verdicts = list.map { |entry| public_send(predicate, entry) }
+          all ? verdicts.all? : verdicts.any?
+        end
+
+        # @return [Boolean]
+        def unavailable_type?(qname)
+          !available_type?(qname)
+        end
+
+        # Availability is STRICT: only the built-in types and types
+        # the repository actually defines count — the lenient
+        # resolution fallback (a failed reference returning the raw
+        # name) must not make unknown types look available (vc012).
+        #
+        # @return [Boolean]
+        def available_type?(qname)
+          parts = qname.to_s.split(":")
+          local = parts.last.to_s
+          return false if local.empty?
+
+          if parts.size == 2 &&
+              ValueSpace::BUILTIN_PREFIXES.include?(parts.first.to_s)
+            return true if ValueSpace::BUILTIN_ANCESTORS.key?(local)
+
+            # xs:error exists only in the 1.1 datatype inventory
+            # (vc014: available under 1.1, not under 1.0).
+            return local == "error" && version_number >= 1.1
+          end
+
+          resolved = resolve_named_type(local)
+          resolved.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType) ||
+            resolved.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+        end
+
+        # The facets this processor implements — the XSD facet set is
+        # fully ours; only names outside it are unavailable.
+        #
+        # @return [Boolean]
+        def available_facet?(name)
+          AVAILABLE_FACETS.include?(name.to_s.split(":").last.to_s)
+        end
+
+        # @return [Boolean]
+        def unavailable_facet?(name)
+          !available_facet?(name)
         end
 
         # Named type for an element's `type="prefix:Name"` reference.
@@ -1411,6 +1581,8 @@ module Lutaml
         def index_attribute(attribute, namespace)
           return unless attribute
           return if attribute.name.nil? || attribute.name.empty?
+          # XSD 1.1 §4.2: a conditionally-excluded declaration is inert.
+          return unless vc_included?(attribute)
 
           # Global attributes are always qualified.
           @namespaces[attribute] = namespace
@@ -1467,6 +1639,8 @@ module Lutaml
 
         def index_element(index, element, namespace, kind, schema)
           return unless element
+          # XSD 1.1 §4.2: a conditionally-excluded declaration is inert.
+          return unless vc_included?(element)
 
           @namespaces[element] = namespace
           @expected_namespaces[element] =

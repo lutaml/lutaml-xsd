@@ -291,6 +291,11 @@ module Lutaml
             end
 
             override_base_prohibitions(schema_def, attributes)
+            # XSD 1.1 §4.2: a conditionally-excluded attribute
+            # declaration is inert — it is not declared at this site.
+            attributes.select! do |attribute|
+              repository.nil? || repository.vc_included?(attribute)
+            end
             attributes
           end
 
@@ -1152,6 +1157,14 @@ module Lutaml
                                                   repository, schema_element)
               next if schema_attr
 
+              # Lax CTA admission: an attribute declared by one of the
+              # element declaration's alternative types is content the
+              # alternative surfaces; the engine (additive, authoritative
+              # for the composition) still rejects non-selected
+              # applications (vc_007_3).
+              next if alternative_declares_attribute?(schema_element,
+                                                      xml_attr, repository)
+
               admitted, strict_undeclared =
                 wildcard_admission(xml_attr, xml_element, wildcards,
                                    repository)
@@ -1174,6 +1187,30 @@ module Lutaml
                 },
                 suggestion: suggest_similar_attribute(xml_attr, schema_attrs),
               )
+            end
+          end
+
+          # Whether one of the element declaration's type alternatives
+          # declares the attribute: its type resolves to a complex type
+          # whose attribute surface carries the local name (direct,
+          # ref, or attribute-group members).
+          #
+          # @return [Boolean]
+          def alternative_declares_attribute?(schema_element, xml_attr,
+                                              repository)
+            return false unless
+              schema_element.is_a?(Lutaml::Xml::Schema::Xsd::Element)
+
+            Array(schema_element.alternative).any? do |candidate|
+              type = repository&.resolve_named_type(
+                candidate.type.to_s.split(":").last,
+              )
+              next false unless
+                type.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+
+              collect_schema_attributes(type, repository).any? do |attr|
+                attr.name.to_s == xml_attr.name
+              end
             end
           end
 
