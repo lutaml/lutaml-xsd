@@ -34,6 +34,17 @@ module Lutaml
         # right after "attribute " (wild083's notQName finding).
         ENGINE_WILDCARD_ATTRIBUTE =
           /\Aattribute (.+?) is disallowed by a wildcard/
+        # The engine's strict undeclared-attribute re-check (moxml#510
+        # family): the attribute clause follows the element prefix.
+        ENGINE_STRICT_ATTRIBUTE =
+          /attribute ['"](.+?)['"]: not declared \(strict\)/
+        # The engine's builtin lexical rejection — arbitrable against
+        # the Ruby value space for XML 1.1 documents, whose lexical
+        # surfaces the engine's tables lag (XmlVersions family).
+        ENGINE_LEXICAL_MARKER = /lexical value does not match its type/
+        # The engine findings carry no structured location for these
+        # shapes; the element NAME leads the message.
+        ENGINE_ELEMENT_NAME = /\Aelement ['"]([^'"]+)['"] @/
 
         # Initialize a new ValidationJob
         #
@@ -193,6 +204,8 @@ module Lutaml
         def arbitrate_engine_findings
           arbitrate_engine_identity_findings
           arbitrate_engine_wildcard_findings
+          arbitrate_engine_strict_attribute_findings
+          arbitrate_engine_lexical_findings
         end
 
         # @return [void]
@@ -248,6 +261,109 @@ module Lutaml
           return false unless xml_attr
 
           rule.attribute_wildcard_admitted?(element, xml_attr, resolver)
+        end
+
+        # The engine's strict undeclared-attribute re-check runs from
+        # the source document alone (single-file compile by
+        # construction) and does not know the Ruby admission's full
+        # surface — prohibited-inert declarations, alternative types,
+        # and wildcards among them. The Ruby verdict arbitrates: every
+        # element the finding's element NAME matches (the finding
+        # carries no path) must admit the attribute.
+        #
+        # @return [void]
+        def arbitrate_engine_strict_attribute_findings
+          return unless @document
+
+          rule = @rule_registry.all_rules(enabled_only: false)
+            .find { |r| r.is_a?(Rules::AttributeValidationRule) }
+          return unless rule
+
+          resolver = SchemaDefinitionResolver.new(@repository)
+          resolver.schema_version = @config&.schema_version
+          @result_collector.errors.reject! do |error|
+            next false unless error.code == EngineContext::ENGINE_CODE
+
+            attribute = error.message.match(ENGINE_STRICT_ATTRIBUTE)&.[](1)
+            next false unless attribute
+
+            name = error.message.match(ENGINE_ELEMENT_NAME)&.[](1)
+            next false unless name
+
+            elements = document_elements_named(name)
+            next false if elements.empty?
+
+            elements.all? do |element|
+              rule.attribute_admitted?(element, attribute, resolver)
+            end
+          end
+        end
+
+        # The engine's builtin lexical tables lag the XML 1.1 name
+        # productions (XmlVersions family: astral NameChars, U+2070).
+        # Under 1.1 assessment a lexical rejection arbitrates against
+        # the Ruby type rule — the re-run must be completely clean on
+        # EVERY element the finding's element name matches.
+        #
+        # @return [void]
+        def arbitrate_engine_lexical_findings
+          return unless @document
+          return if @config&.schema_version ==
+            ValidationConfiguration::DEFAULT_SCHEMA_VERSION
+
+          rule = @rule_registry.all_rules(enabled_only: false)
+            .find { |r| r.is_a?(Rules::TypeValidationRule) }
+          return unless rule
+
+          resolver = SchemaDefinitionResolver.new(@repository)
+          resolver.schema_version = @config&.schema_version
+          @result_collector.errors.reject! do |error|
+            next false unless error.code == EngineContext::ENGINE_CODE
+            next false unless error.message.match?(ENGINE_LEXICAL_MARKER)
+
+            name = error.message.match(ENGINE_ELEMENT_NAME)&.[](1)
+            next false unless name
+
+            elements = document_elements_named(name)
+            next false if elements.empty?
+
+            elements.all? do |element|
+              declaration = resolver.resolve(element.name,
+                                             element.namespace_uri)
+              next false unless declaration
+
+              scratch = ResultCollector.new(@config)
+              begin
+                rule.validate(element, declaration, scratch,
+                              repository: resolver)
+              rescue StandardError
+                next false
+              end
+              scratch.errors.empty?
+            end
+          end
+        end
+
+        # Every element in the document carrying the name, document
+        # order (pre-order).
+        #
+        # @return [Array<XmlElement>]
+        def document_elements_named(name)
+          root = @document.root_element
+          return [] unless root
+
+          found = []
+          walk_elements_named(root, name, found)
+          found
+        end
+
+        # @return [void]
+        def walk_elements_named(element, name, found)
+          found << element if element.name == name
+          Array(element.children).each do |child|
+            walk_elements_named(child, name, found) if
+              child.is_a?(XmlElement)
+          end
         end
 
         # The element an engine finding's path names — the engine emits
