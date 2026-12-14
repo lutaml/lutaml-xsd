@@ -1108,6 +1108,10 @@ module Lutaml
           #
           # @return [void]
           def validate_scale_facets(value, restriction, xml_element, collector)
+            return unless restriction.is_a?(
+              Lutaml::Xml::Schema::Xsd::RestrictionSimpleType,
+            )
+
             scale = precision_decimal_scale(value)
             return unless scale
 
