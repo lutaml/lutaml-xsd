@@ -150,33 +150,6 @@ module Lutaml
                                repository).first
           end
 
-          # The Ruby admission verdict for one instance attribute:
-          # declared on any surface (direct, ref-resolved, or the
-          # prohibited-inert combos the suite ignores), alternative-
-          # declared, or wildcard-admitted. The engine's strict
-          # re-check arbitrates against this.
-          #
-          # @return [Boolean]
-          def attribute_admitted?(xml_element, attribute_name, repository)
-            xml_attr = xml_element.attributes.find do |attr|
-              attr.name == attribute_name
-            end
-            return false unless xml_attr
-
-            declaration = repository.resolve(xml_element.name,
-                                             xml_element.namespace_uri)
-            return true if attribute_wildcard_admitted?(xml_element,
-                                                        xml_attr, repository)
-
-            schema_attributes = collect_schema_attributes(declaration,
-                                                          repository,
-                                                          xml_element)
-            !find_schema_attribute(schema_attributes, xml_attr, repository,
-                                   declaration).nil? ||
-              alternative_declares_attribute?(declaration, xml_attr,
-                                              repository)
-          end
-
           private
 
           # @return [Array<Lutaml::Xml::Schema::Xsd::Attribute>] the

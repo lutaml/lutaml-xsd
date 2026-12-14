@@ -86,10 +86,20 @@ module Lutaml
             end
 
             # A type with no particle model at all is EMPTY content:
-            # neither element children nor character data.
+            # neither element children nor character data — unless an
+            # openContent wildcard admits elements (XSD 1.1 §3.9.3;
+            # s3_4_1's openContent-only complex types).
+            open_content = effective_open_content(xml_element, schema_def,
+                                                  repository)
             if particles.empty?
-              report_empty_content_violation(xml_element, schema_def,
-                                             collector, repository)
+              if open_content.nil?
+                report_empty_content_violation(xml_element, schema_def,
+                                               collector, repository)
+                return
+              end
+
+              validate_open_content_only(xml_element, open_content, collector,
+                                         repository)
               return
             end
 
@@ -102,8 +112,6 @@ module Lutaml
             scan_abstract_usage(xml_element, particles, collector,
                                 repository, owner_ns)
 
-            open_content = effective_open_content(xml_element, schema_def,
-                                                  repository)
             handled = if open_content.nil? &&
                 !top_level_all?(particles) &&
                 occurrence_guard(repository).particles_safe?(particles)
@@ -351,6 +359,31 @@ module Lutaml
             return false if cc_mixed.match?(/\A(false|0)\z/)
 
             type.mixed.to_s.match?(/\A(true|1)\z/)
+          end
+
+          # An openContent-only type (no declared particles): every
+          # child must be admitted by the open content wildcard.
+          #
+          # @return [void]
+          def validate_open_content_only(xml_element, open_content, collector,
+                                         repository)
+            wildcard = open_content.any
+            return unless wildcard
+
+            Array(xml_element.children).each do |child|
+              next if child.is_a?(Moxml::Text)
+              next if wildcard_permits?(wildcard, xml_element, child,
+                                        repository)
+
+              report_error(
+                collector,
+                code: "unexpected_element_in_sequence",
+                message: "Unexpected element '#{child.qualified_name}' " \
+                         "in sequence",
+                location: xml_element.xpath,
+                context: { element: child.qualified_name },
+              )
+            end
           end
 
           # Whether the complex type declares no content model of any

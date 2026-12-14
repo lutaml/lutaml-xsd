@@ -46,6 +46,14 @@ module Lutaml
         # shapes; the element NAME leads the message.
         ENGINE_ELEMENT_NAME = /\Aelement ['"]([^'"]+)['"] @/
 
+        # Facet readers every simple-type restriction model declares;
+        # a chain with ANY of these set is not a pure-pattern chain.
+        PATTERN_CHAIN_EXCLUDED_FACETS = %i[
+          length min_length max_length enumeration total_digits
+          fraction_digits min_scale max_scale min_inclusive
+          max_inclusive min_exclusive max_exclusive
+        ].freeze
+
         # Initialize a new ValidationJob
         #
         # @param xml_content [String] The XML content to validate
@@ -275,10 +283,6 @@ module Lutaml
         def arbitrate_engine_strict_attribute_findings
           return unless @document
 
-          rule = @rule_registry.all_rules(enabled_only: false)
-            .find { |r| r.is_a?(Rules::AttributeValidationRule) }
-          return unless rule
-
           resolver = SchemaDefinitionResolver.new(@repository)
           resolver.schema_version = @config&.schema_version
           @result_collector.errors.reject! do |error|
@@ -293,8 +297,8 @@ module Lutaml
             elements = document_elements_named(name)
             next false if elements.empty?
 
-            elements.all? do |element|
-              rule.attribute_admitted?(element, attribute, resolver)
+            elements.all? do |_element|
+              resolver.prohibited_attribute_anywhere?(attribute)
             end
           end
         end
@@ -302,8 +306,11 @@ module Lutaml
         # The engine's builtin lexical tables lag the XML 1.1 name
         # productions (XmlVersions family: astral NameChars, U+2070).
         # Under 1.1 assessment a lexical rejection arbitrates against
-        # the Ruby type rule — the re-run must be completely clean on
-        # EVERY element the finding's element name matches.
+        # the Ruby type rule — ONLY for XML-NAME-family types (the
+        # productions our tables implement exactly): a value-space
+        # finding on numeric/temporal/list/union types survives, since
+        # the Ruby lane's coverage there is partial. The re-run must be
+        # completely clean on EVERY element the finding's name matches.
         #
         # @return [void]
         def arbitrate_engine_lexical_findings
@@ -331,6 +338,8 @@ module Lutaml
               declaration = resolver.resolve(element.name,
                                              element.namespace_uri)
               next false unless declaration
+              next false unless name_family_declaration?(declaration,
+                                                         resolver)
 
               scratch = ResultCollector.new(@config)
               begin
@@ -341,6 +350,48 @@ module Lutaml
               end
               scratch.errors.empty?
             end
+          end
+        end
+
+        # Whether the declaration's simple type is a SINGLE restriction
+        # of an XML-name-family builtin carrying only pattern/whitespace
+        # facets — the productions this stack implements exactly and the
+        # engine's tables lag. Named-base chains and bare builtin
+        # references stay engine-trusted: cross-step pattern conjunction
+        # is not walked here (SimpleType_w3c/stZ037), and any other
+        # facet class (length, enumeration, ranges) leaves the engine's
+        # whole-derivation verdict in force (Errata10/errF001).
+        #
+        # @return [Boolean]
+        def name_family_declaration?(declaration, resolver)
+          family = %w[
+            string normalizedString token Name NCName
+            ID IDREF ENTITY IDREFS ENTITIES NMTOKENS
+          ].freeze
+          type = declaration.simple_type
+          if type.nil?
+            local = declaration.type.to_s.split(":").last
+            type = resolver.resolve_named_type(local) if
+              local.to_s.match?(/\S/)
+          end
+          return false unless type.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType)
+          return false if type.list || type.union
+
+          restriction = type.restriction
+          return false unless restriction
+          return false unless pattern_only_facets?(restriction)
+
+          family.include?(restriction.base.to_s.split(":").last)
+        end
+
+        # @return [Boolean]
+        def pattern_only_facets?(restriction)
+          return false unless restriction.is_a?(
+            Lutaml::Xml::Schema::Xsd::RestrictionSimpleType,
+          )
+
+          PATTERN_CHAIN_EXCLUDED_FACETS.all? do |facet|
+            restriction.public_send(facet).to_a.empty?
           end
         end
 

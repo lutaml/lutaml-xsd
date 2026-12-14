@@ -1,13 +1,11 @@
 {
   "provenance": {
     "generated": "2026-12-14",
-    "git": "bd0f9fd"
+    "git": "21984e5"
   },
-  "passed": 4667,
+  "passed": 4669,
   "total": 4696,
   "failures": [
-    "Attribute_w3c/attP031/attP031.i",
-    "Attribute_w3c/attZ015/attZ015.v",
     "DataTypes_w3c/dateTime011_2008/dateTime011_2008.i",
     "DataTypes_w3c/double018_1956/double018_1956.i",
     "DataTypes_w3c/float018_1917/float018_1917.i",
