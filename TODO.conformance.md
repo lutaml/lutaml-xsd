@@ -2050,3 +2050,30 @@ PROBE ARTIFACT recorded: family sweeps comparing against
 `Case#expected` mislabel version-split cases — compare against
 `expected_for(version)` (vc001.n1 "failed" a sweep while passing
 the ledger).
+
+## The override round (2026-12-14): `xs:override` wiring, strict root, direct `xs:NOTATION`, engine discovery
+
+20 wins, ZERO regressions (1.0 stable 4667/4696; 1.1: 5904 →
+**5924/6048 = 97.95%**, failures 144 → 124 — the entire `Override/`
+family clears 20 → 0):
+
+- **Resolver `xs:override` composition** (`Override/over001-030`):
+  `SchemaDefinitionResolver` indexes `Override#composed` views
+  (passing the overriding schema's namespace down for chameleon
+  overrides like `over019`/`over020`) and shares a `nested_documents`
+  helper across type and group resolution.
+- **Strict root declaration** (`over018.n02`, `over019.n02`):
+  `ValidationJob#validate_root_declaration` resolves via
+  `resolve_strict` so an unnamespaced root cannot anchor against a
+  namespaced declaration through the unique-name fallback.
+- **Direct `xs:NOTATION` rejection** (`over027.n01`): XSD 1.0 §3.2.19
+  / 1.1 §3.3.19 forbid direct use of `xs:NOTATION`; attributes and
+  elements typed `xs:NOTATION` directly report
+  `abstract_notation_type` while derived `simpleType` restrictions
+  with enumeration facets continue to validate normally.
+- **Engine root discovery for `xs:override`** (`over010.n01`):
+  `EngineContext.compile_schema` adds composed view top-level element
+  names to `element_names` so `findings_for` runs against the
+  natively-compiled override schema (leptris already evaluates
+  overridden assertions — only root discovery was skipping it).
+
