@@ -186,6 +186,21 @@ module Lutaml
             end
 
             info = inspect_schema(context, source)
+            # The listed document's top-level elements understate the
+            # assessment surface when it carries xs:override: the
+            # engine composes the referenced document natively (the
+            # view's declarations assess the instance), so its top-
+            # level names belong in the root-discovery set too
+            # (Override/over001-030 — the overriding document alone is
+            # the suite's listed schema).
+            Array(schema.override).each do |entry|
+              view = entry.composed
+              next unless view.is_a?(Lutaml::Xml::Schema::Xsd::Schema)
+
+              info[:element_names] += Array(view.element)
+                .select { |element| element.name.to_s.match?(/\S/) }
+                .map(&:name)
+            end
             CompiledSchema.new(
               compiled, info[:target_namespace], info[:element_names]
             )
