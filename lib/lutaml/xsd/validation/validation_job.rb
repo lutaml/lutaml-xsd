@@ -132,7 +132,7 @@ module Lutaml
 
           resolver = SchemaDefinitionResolver.new(@repository)
           resolver.schema_version = @config&.schema_version
-          return if resolver.resolve(root.name, root.namespace_uri)
+          return if resolver.resolve_strict(root.name, root.namespace_uri)
           return if overridable_root?(root, resolver)
 
           @result_collector.add_error(

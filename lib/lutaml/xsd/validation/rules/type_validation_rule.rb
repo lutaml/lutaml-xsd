@@ -1580,6 +1580,18 @@ module Lutaml
             # "tabletype").
             prefix = type_name.to_s.split(":").first
             local = type_name.to_s.split(":").last
+            if BUILTIN_PREFIXES.include?(prefix) && local == "NOTATION"
+              report_error(
+                collector,
+                code: "abstract_notation_type",
+                message: "Element '#{xml_element.name}' uses #{type_name} " \
+                         "directly; only a derived subtype with enumeration " \
+                         "facets is valid",
+                location: xml_element.xpath,
+                context: { element: xml_element.name, type: type_name },
+              )
+              return
+            end
             if !xml_element.children.empty? &&
                 BUILTIN_PREFIXES.include?(prefix) &&
                 local != "anyType"

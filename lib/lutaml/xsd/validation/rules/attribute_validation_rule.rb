@@ -788,6 +788,10 @@ module Lutaml
 
             type_name = schema_attr.type.to_s
             if builtin_type_name?(type_name)
+              if type_name.split(":").last == "NOTATION"
+                return direct_notation_violation(type_name, value)
+              end
+
               return builtin_violation(type_name, value)
             end
 
@@ -819,6 +823,20 @@ module Lutaml
               code: "attribute_lexical_violation",
               message: "has value '#{value}' that is not a valid " \
                        "#{type_name}",
+              context: { value: value, type: type_name },
+            }
+          end
+
+          # XSD 1.0 §3.2.19 / 1.1 §3.3.19: xs:NOTATION cannot be used
+          # directly; only a subtype derived with enumeration facets is
+          # valid (over027.n01).
+          #
+          # @return [Hash]
+          def direct_notation_violation(type_name, value)
+            {
+              code: "abstract_notation_type",
+              message: "uses #{type_name} directly; only a derived " \
+                       "subtype with enumeration facets is valid",
               context: { value: value, type: type_name },
             }
           end
