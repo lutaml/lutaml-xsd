@@ -178,6 +178,21 @@ module Lutaml
           @redefined_originals[local_name]
         end
 
+        # Whether a PROHIBITED declaration of the local name exists
+        # anywhere in the package — global attributes, attributeGroup
+        # members (definitions included, even where the walk filters
+        # them), and complexType attribute lists including content
+        # parts (attP031's fixed+prohibited combo, attZ015's
+        # definition-filtered prohibition). The engine's strict
+        # re-check arbitrates against this: the prohibition is the
+        # suite-ignored inert combo class, not an undeclared attribute.
+        #
+        # @param local_name [String]
+        # @return [Boolean]
+        def prohibited_attribute_anywhere?(local_name)
+          @prohibited_attributes[local_name]
+        end
+
         # Owner schema's target namespace for a resolved declaration
         # (parsed element models carry no owner-schema link).
         #
@@ -1299,11 +1314,77 @@ module Lutaml
             # they contribute no declarations.
             next
           end
+          index_prohibited_attributes(schemas)
           # Prefer top-level declarations over inline ones.
           index.each_value do |candidates|
             candidates.sort_by! { |_element, _ns, kind| kind == :top ? 0 : 1 }
           end
           index
+        end
+
+        # Every attribute local name declared use="prohibited" anywhere
+        # in the package (global attributes, attributeGroup definitions
+        # and refs, complexType attribute lists and their content
+        # parts).
+        #
+        # @return [void]
+        def index_prohibited_attributes(schemas)
+          @prohibited_attributes = {}
+          schemas.each do |schema|
+            next unless schema.is_a?(Lutaml::Xml::Schema::Xsd::Schema)
+
+            Array(schema.attribute).each do |attribute|
+              next unless prohibited_use?(attribute)
+
+              @prohibited_attributes[attribute.name.to_s] = true
+            end
+            Array(schema.attribute_group).each do |group|
+              Array(group.attribute).each do |attribute|
+                next unless prohibited_use?(attribute)
+
+                @prohibited_attributes[attribute.name.to_s] = true
+              end
+            end
+            Array(schema.complex_type).each do |complex_type|
+              index_prohibited_in_type(complex_type)
+            end
+            Array(schema.element).each do |element|
+              index_prohibited_in_type(element.complex_type) if
+                element.complex_type
+            end
+          end
+        end
+
+        # @return [void]
+        def index_prohibited_in_type(complex_type)
+          return unless complex_type
+
+          Array(complex_type.attribute).each do |attribute|
+            next unless prohibited_use?(attribute)
+
+            @prohibited_attributes[attribute.name.to_s] = true
+          end
+          CONTENT_KINDS.each do |content_kind|
+            content = complex_type.public_send(content_kind)
+            next unless content
+
+            CONTENT_PART_KINDS.each do |part_kind|
+              part = content.public_send(part_kind)
+              next unless part
+
+              Array(part.attribute).each do |attribute|
+                next unless prohibited_use?(attribute)
+
+                @prohibited_attributes[attribute.name.to_s] = true
+              end
+            end
+          end
+        end
+
+        # @return [Boolean]
+        def prohibited_use?(attribute)
+          attribute.use.to_s == "prohibited" &&
+            attribute.name.to_s.match?(/\S/)
         end
 
         # Document signature for duplicate detection; memoized per

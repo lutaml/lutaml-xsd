@@ -2119,4 +2119,49 @@ family clears 20 → 0):
   unique003.n1); the xpathDefaultNS keyref case passes through the
   field-node fix.
 
+## The arbitration wave (2026-12-14, same branch): engine false positives + openContent-only types
+
++13 wins (1.0 4667 → 4669/4696; 1.1 5956 → **5967/6048 = 98.66%**,
+failures 92 → 81), zero regressions:
+
+- **Engine strict-attribute re-checks arbitrate against a package-wide
+  PROHIBITED-DECLARATION scan** (attP031, attZ015): the resolver
+  indexes every `use="prohibited"` attribute (global attributes,
+  attributeGroup definitions, complexType attribute lists, content
+  parts); an engine "not declared (strict)" finding drops only when
+  the attribute name carries a prohibited declaration somewhere — the
+  suite-ignored inert-combo class. Wildcard-only and targetNamespace
+  declarations stay engine-trusted (wild017/wild055/target003.
+  n2/s3_2_3ii01 regressed in the first cut and pinned the gate).
+- **Engine lexical rejections arbitrate against the Ruby type rule,
+  ONLY for single-step pattern-only name-family restrictions**
+  (XmlVersions ×8): the type must be one restriction of a
+  string/token/Name-family builtin with patterns alone — named-base
+  chains keep the engine verdict (stZ037's cross-step pattern
+  conjunction; errF001's length chain regressed in the first cut).
+  The scratch re-run must be clean on EVERY element the finding's
+  element NAME matches (engine findings carry no structured
+  location).
+- **openContent-only complex types**: a type with no particles but an
+  effective openContent wildcard validates its children against the
+  wildcard instead of reporting empty-content (openContent/s3_4_1v03).
+- **CTA dispatch REVERTED**: selecting the matched alternative's type
+  for the content walk traded one win for 8 invalid-detection losses
+  (cta0001/0040/0041, s3_12ii — the alternative's own constraints
+  must reject too, which needs the full CTA machinery). Registered as
+  a design item; inline alternative types + alternative vc:* remain
+  model-gated (lutaml/lutaml#1620).
+
+REMAINDER 81 (1.1): Open 19 + openContent 4 + wild074 = 24 on the
+schema-level `defaultOpenContent` (model unmapped + engine gap —
+lutaml/lutaml#1620 + leptris-ruby#714); assertion 7 + assert/Assert 4
++ attP031-class singletons = the OccurrenceProductGuard keeps
+assertion-carrying schemas engine-inert (unbounded siblings ×
+maxOccurs products; the engine itself evaluates them fine — guard
+policy round); CTA 10 = moxml#622/#632 lineage + model-gated inline
+alternatives; Regex 21 contested; wild046 lutaml#1606; gMonth_
+pattern001 contested. REMAINDER 27 (1.0): attP031/attZ015 flip,
+stE069 leptris-ruby#713 (phantom assertion), the contested tail.
+
+
 

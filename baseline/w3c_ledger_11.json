@@ -1,15 +1,13 @@
 {
   "provenance": {
     "generated": "2026-12-14",
-    "git": "bd0f9fd"
+    "git": "21984e5"
   },
-  "passed": 5956,
+  "passed": 5967,
   "total": 6048,
   "failures": [
     "All/all007/all007.v01.xml",
     "Assert/assert011/assert011.v1.xml",
-    "Attribute_w3c/attP031/attP031.i",
-    "Attribute_w3c/attZ015/attZ015.v",
     "CTA/cta0002/cta0002.n01",
     "CTA/cta0003/cta0003.n01",
     "CTA/cta0004/cta0004.n01",
@@ -65,14 +63,6 @@
     "TargetNS/target001/target001.v1.xml",
     "Wild/wild046/wild046.v1.xml",
     "Wild/wild074/wild074.v1.xml",
-    "XmlVersions/xv005/xv005.v01.xml",
-    "XmlVersions/xv007/xv007.v01.xml",
-    "XmlVersions/xv100c/xv100c.c.xml",
-    "XmlVersions/xv100c/xv100c.i.xml",
-    "XmlVersions/xv100i/xv100i.i.xml",
-    "XmlVersions/xv100notc/xv100notc.notc.xml",
-    "XmlVersions/xv100noti/xv100noti.notc.xml",
-    "XmlVersions/xv100noti/xv100noti.noti.xml",
     "assert/assert_018/assert_018_3",
     "assert/assert_019/assert_019_2",
     "assert/assert_029/assert_029_2",
@@ -93,7 +83,6 @@
     "explicitTimezone/d4_3_16ii07/d4_3_16ii07i",
     "openContent/s3_4_1v01/s3_4_1v01i",
     "openContent/s3_4_1v02/s3_4_1v02i",
-    "openContent/s3_4_1v03/s3_4_1v03i",
     "openContent/s3_4_1v04/s3_4_1v04i",
     "openContent/s3_4_1v08/s3_4_1v08i",
     "targetNamespace/targetNamespace_005/targetNamespace_005_2",
