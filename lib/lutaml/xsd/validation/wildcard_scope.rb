@@ -330,15 +330,19 @@ module Lutaml
                                     depth)
           return false if depth > 8
 
-          head = declaration.substitution_group.to_s.split(":").last
-          return false if head.to_s.empty?
+          heads = declaration.substitution_group.to_s
+            .split(ValueSpace::XSD_WHITESPACE_RUN)
+            .filter_map { |qname| qname.split(":").last }
+            .reject(&:empty?)
+          return false if heads.empty?
+          return true if heads.include?(head_name)
 
-          return true if head == head_name
-
-          parent = repository.resolve_global(head, nil) ||
-            repository.resolve_global(head, "")
-          parent && substitution_chains_to?(parent, head_name, repository,
-                                            depth + 1)
+          heads.any? do |head|
+            parent = repository.resolve_global(head, nil) ||
+              repository.resolve_global(head, "")
+            parent && substitution_chains_to?(parent, head_name, repository,
+                                              depth + 1)
+          end
         end
 
         # The target namespace the wildcard's OWN tokens resolve

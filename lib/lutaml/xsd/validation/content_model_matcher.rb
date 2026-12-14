@@ -64,6 +64,7 @@ module Lutaml
           # keyed) — the deterministic claims walk picks the earliest
           # compiled accepting transition across the state set.
           @transition_seq = {}.compare_by_identity
+          @exact_all = single_exact_all(particles)
           entry, exit_state = compile_particles(particles)
           exit_state = weave_open_content(entry, exit_state)
           @accepting << exit_state
@@ -117,6 +118,8 @@ module Lutaml
         end
 
         def match(children)
+          return match_exact_all(@exact_all, children) if @exact_all
+
           current = closure([@start])
           children.each_with_index do |child, index|
             current = advance(current, child)
@@ -132,6 +135,110 @@ module Lutaml
                        fail_reason: :incomplete)
           end
         end
+
+        # Exact matching for a top-level xs:all without openContent:
+        # enforces exact per-member minOccurs..maxOccurs bounds on both
+        # element and wildcard members (XSD 1.1 §3.8.3, All/all304) with
+        # element-over-wildcard priority (§3.8.4) and no bitmask cap.
+        # Group members are pre-flattened into the member list.
+        #
+        # @return [Result]
+        def match_exact_all(exact, children)
+          members = exact.items
+          if children.empty?
+            if parse_occurs(exact.min_occurs, 1).zero? ||
+                members.all? { |m| parse_occurs(m.min_occurs, 1).zero? }
+              return Result.new(matched: true)
+            end
+
+            return Result.new(matched: false, fail_index: 0,
+                              fail_reason: :incomplete)
+          end
+
+          wildcards, elements = members.partition do |m|
+            m.is_a?(Lutaml::Xsd::Any) ||
+              m.is_a?(Lutaml::Xml::Schema::Xsd::Any)
+          end
+          counts = Hash.new(0).compare_by_identity
+          children.each_with_index do |child, index|
+            matched = elements.find do |m|
+              within_max?(m, counts) &&
+                transition_accepts?(:element, m, child)
+            end
+            matched ||= wildcards.find do |m|
+              within_max?(m, counts) &&
+                transition_accepts?(:wildcard, m, child)
+            end
+            unless matched
+              return Result.new(matched: false, fail_index: index,
+                                fail_reason: :unexpected_child)
+            end
+
+            counts[matched] += 1
+          end
+
+          if members.all? { |m| counts[m] >= parse_occurs(m.min_occurs, 1) }
+            Result.new(matched: true)
+          else
+            Result.new(matched: false, fail_index: children.size,
+                       fail_reason: :incomplete)
+          end
+        end
+
+        # @return [Boolean]
+        def within_max?(member, counts)
+          maximum = parse_max_occurs(member.max_occurs, 1)
+          maximum == UNBOUNDED || counts[member] < maximum
+        end
+
+        # @return [Object, nil]
+        def single_exact_all(particles)
+          return nil unless particles.size == 1
+          return nil if @open_content&.any
+
+          particle = particles.first
+          return nil unless particle.is_a?(Lutaml::Xsd::All) ||
+            particle.is_a?(Lutaml::Xml::Schema::Xsd::All)
+          return nil unless parse_max_occurs(particle.max_occurs, 1) == 1
+
+          members = @container_particles.call(particle)
+          # A member that cannot repeat past one in XSD 1.0 semantics
+          # stays bounded — but a GROUP whose declaration is itself an
+          # xs:all expands to a nested all (XSD 1.1 §3.9.6 permits
+          # all-group inside all): flatten such members so the exact
+          # matcher sees leaf particles only (All/all007).
+          flattened = members.flat_map do |m|
+            if m.is_a?(Lutaml::Xml::Schema::Xsd::Group) ||
+                m.is_a?(Lutaml::Xsd::Group)
+              @group_particles.call(m)
+            else
+              m
+            end
+          end
+          return nil if flattened.any? do |m|
+            m.is_a?(Lutaml::Xml::Schema::Xsd::Group) ||
+              m.is_a?(Lutaml::Xsd::Group)
+          end
+
+          if flattened.size == 1 &&
+              (flattened.first.is_a?(Lutaml::Xsd::All) ||
+               flattened.first.is_a?(Lutaml::Xml::Schema::Xsd::All))
+            return single_exact_all([flattened.first])
+          end
+
+          @exact_members ||= {}
+          member_key = [particle.min_occurs, flattened.map(&:object_id)]
+          return nil if flattened.empty?
+
+          @exact_members[member_key] ||=
+            ExactAll.new(flattened, particle.min_occurs)
+          @exact_members[member_key]
+        end
+
+        # Exact per-member counting state for one resolved all (the
+        # memo key is the MEMBER identity list — a repeated all compiles
+        # per occurrence with fresh members).
+        ExactAll = Struct.new(:items, :min_occurs)
 
         # The deterministic leftmost assignment: at each child the
         # EARLIEST-COMPILED accepting transition (model order) claims
@@ -324,7 +431,12 @@ module Lutaml
           end
           states = Hash.new { |h, mask| h[mask] = next_state }
           members.each_with_index do |member, index|
-            kind = member.is_a?(Lutaml::Xsd::Any) ? :wildcard : :element
+            kind = if member.is_a?(Lutaml::Xsd::Any) ||
+                member.is_a?(Lutaml::Xml::Schema::Xsd::Any)
+                     :wildcard
+                   else
+                     :element
+                   end
             (0...(1 << members.size)).each do |mask|
               next if mask[index] == 1
 
