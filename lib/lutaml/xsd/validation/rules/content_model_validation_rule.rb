@@ -93,6 +93,9 @@ module Lutaml
               return
             end
 
+            validate_element_only_text(xml_element, schema_def, collector,
+                                       repository)
+
             # The engine does not check abstract-element usage; scan for
             # it regardless of whether the engine answered.
             owner_ns = repository&.target_namespace_for(schema_def)
@@ -102,11 +105,15 @@ module Lutaml
             open_content = effective_open_content(xml_element, schema_def,
                                                   repository)
             handled = if open_content.nil? &&
+                !top_level_all?(particles) &&
                 occurrence_guard(repository).particles_safe?(particles)
                         # The engine cannot see the type's openContent
                         # wildcard, so a model carrying one stays
-                        # Ruby-decided; otherwise the engine short-
-                        # circuit stands.
+                        # Ruby-decided; a top-level xs:all's exact member
+                        # bounds (XSD 1.1) stay Ruby-decided too — the
+                        # engine serializes the COMBINED all-to-all view
+                        # and its short-circuit never fires on those
+                        # (All/all304/306/307).
                         engine_content_check(xml_element,
                                              collector) == :handled
                       else
@@ -171,6 +178,13 @@ module Lutaml
           end
 
           private
+
+          # @return [Boolean]
+          def top_level_all?(particles)
+            particles.size == 1 &&
+              (particles.first.is_a?(Lutaml::Xsd::All) ||
+               particles.first.is_a?(Lutaml::Xml::Schema::Xsd::All))
+          end
 
           def occurrence_guard(repository)
             OccurrenceProductGuard.new(
@@ -284,6 +298,61 @@ module Lutaml
             )
           end
 
+          # XSD 1.0/1.1 §3.4.4: an element-only complex type (mixed is
+          # false on both the type and its complexContent) forbids
+          # non-whitespace direct character content (All/all307.n01).
+          #
+          # @return [void]
+          def validate_element_only_text(xml_element, schema_def, collector,
+                                         repository)
+            type = resolved_complex_type(xml_element, schema_def, repository)
+            return unless type.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+            return if type.simple_content
+            return if mixed_complex_type?(type)
+
+            mox = xml_element.moxml_element
+            return unless mox
+
+            has_text = mox.children.any? do |node|
+              (node.is_a?(Moxml::Text) || node.is_a?(Moxml::Cdata)) &&
+                node.text.to_s.match?(/\S/)
+            end
+            return unless has_text
+
+            report_error(
+              collector,
+              code: "element_only_text_content",
+              message: "Element '#{xml_element.name}' has element-only " \
+                       "content and cannot carry character data",
+              location: xml_element.xpath,
+              context: { element: xml_element.name },
+            )
+          end
+
+          # @return [Object, nil]
+          def resolved_complex_type(xml_element, schema_def, repository)
+            xsi = repository && xsi_attribute(xml_element, "type")
+            if xsi&.value.to_s.match?(/\S/)
+              local = xsi.value.to_s.split(":").last
+              return repository.resolve_named_type(
+                local, repository.target_namespace_for(schema_def)
+              )
+            end
+            return resolve_type(schema_def, repository) if
+              schema_def.is_a?(Lutaml::Xml::Schema::Xsd::Element)
+
+            schema_def
+          end
+
+          # @return [Boolean]
+          def mixed_complex_type?(type)
+            cc_mixed = type.complex_content&.mixed.to_s
+            return true if cc_mixed.match?(/\A(true|1)\z/)
+            return false if cc_mixed.match?(/\A(false|0)\z/)
+
+            type.mixed.to_s.match?(/\A(true|1)\z/)
+          end
+
           # Whether the complex type declares no content model of any
           # kind (attribute-only declarations are empty content). A
           # MIXED type admits character data regardless.
@@ -370,15 +439,13 @@ module Lutaml
                   repository&.resolve_named_type(
                     base_local, repository&.target_namespace_for(type)
                   )
-                particles = type_particles(base_type, repository, seen) +
-                  particles
-                COMPLEX_PARTICLE_KINDS.each do |kind|
-                  Array(extension.public_send(kind)).each do |particle|
-                    next unless particle
-
-                    particles << particle
-                  end
+                base_particles = type_particles(base_type, repository, seen)
+                ext_particles = COMPLEX_PARTICLE_KINDS.flat_map do |kind|
+                  Array(extension.public_send(kind)).compact
                 end
+                particles = combine_extension_particles(
+                  base_particles + particles, ext_particles
+                )
               elsif restriction
                 # A restriction REPLACES the base content model: only
                 # the restriction body's particles apply (groupH008's
@@ -391,6 +458,34 @@ module Lutaml
             end
 
             particles
+          end
+
+          # XSD 1.1 §3.4.2.3.3: extending an xs:all content model with
+          # another xs:all merges both member sets into a single xs:all
+          # rather than chaining them in sequence (All/all301/304/306/314).
+          #
+          # @return [Array<Object>]
+          def combine_extension_particles(base_particles, ext_particles)
+            if base_particles.size == 1 && ext_particles.size == 1 &&
+                all_container?(base_particles.first) &&
+                all_container?(ext_particles.first)
+              base_all = base_particles.first
+              ext_all = ext_particles.first
+              merged = Lutaml::Xml::Schema::Xsd::All.new
+              merged.element = Array(base_all.element) + Array(ext_all.element)
+              merged.any = Array(base_all.any) + Array(ext_all.any)
+              merged.min_occurs =
+                base_all.min_occurs == "0" && ext_all.min_occurs == "0" ? "0" : "1"
+              merged.max_occurs = "1"
+              return [merged]
+            end
+
+            base_particles + ext_particles
+          end
+
+          def all_container?(particle)
+            particle.is_a?(Lutaml::Xsd::All) ||
+              particle.is_a?(Lutaml::Xml::Schema::Xsd::All)
           end
 
           # Engine-accepted content still needs the checks the engine
@@ -820,9 +915,9 @@ module Lutaml
                 Array(content_model.sequence) +
                 Array(content_model.choice) +
                 Array(content_model.group)
-            when Lutaml::Xsd::All
-              # xs:all holds bare elements only.
-              Array(content_model.element)
+            when Lutaml::Xsd::All, Lutaml::Xml::Schema::Xsd::All
+              # XSD 1.1 xs:all carries bare elements and wildcards.
+              Array(content_model.element) + Array(content_model.any)
             else
               []
             end

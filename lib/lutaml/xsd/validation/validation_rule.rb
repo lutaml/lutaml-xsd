@@ -419,14 +419,18 @@ module Lutaml
                                     depth = 0)
           return false if depth > 10
 
-          head = declaration.substitution_group.to_s.split(":").last
-          return false if head.nil? || head.empty?
-          return true if head == head_local
+          heads = declaration.substitution_group.to_s
+            .split(ValueSpace::XSD_WHITESPACE_RUN)
+            .filter_map { |qname| qname.split(":").last }
+            .reject(&:empty?)
+          return false if heads.empty?
+          return true if heads.include?(head_local)
 
-          parent = repository&.resolve(head, nil)
-          return false unless parent
-
-          substitution_member_of?(parent, head_local, repository, depth + 1)
+          heads.any? do |head|
+            parent = repository&.resolve(head, nil)
+            parent && substitution_member_of?(parent, head_local, repository,
+                                              depth + 1)
+          end
         end
 
         # Whether an instance child matches a content-model particle of
@@ -482,9 +486,9 @@ module Lutaml
               Array(container.sequence) +
               Array(container.choice) +
               Array(container.group)
-          when Lutaml::Xsd::All
-            # xs:all holds bare elements only.
-            Array(container.element)
+          when Lutaml::Xsd::All, Lutaml::Xml::Schema::Xsd::All
+            # XSD 1.1 xs:all holds bare elements and wildcards.
+            Array(container.element) + Array(container.any)
           else
             []
           end

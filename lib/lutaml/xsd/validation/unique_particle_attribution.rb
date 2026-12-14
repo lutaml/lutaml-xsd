@@ -73,8 +73,10 @@ module Lutaml
           Array(@schema.element).each do |element|
             next unless element.name && element.substitution_group.to_s.match?(/\S/)
 
-            head = element.substitution_group.to_s.split(":").last
-            (@substitutes[head] ||= []) << element
+            element.substitution_group.to_s.split(/\s+/).each do |qname|
+              head = qname.split(":").last
+              (@substitutes[head] ||= []) << element if head && !head.empty?
+            end
           end
         end
 

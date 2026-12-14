@@ -150,6 +150,7 @@ module Lutaml
           "yearMonthDuration" => %w[duration anySimpleType anyType].freeze,
           "dayTimeDuration" => %w[duration anySimpleType anyType].freeze,
           "dateTime" => %w[anySimpleType anyType].freeze,
+          "dateTimeStamp" => %w[dateTime anySimpleType anyType].freeze,
           "time" => %w[anySimpleType anyType].freeze,
           "date" => %w[anySimpleType anyType].freeze,
           "gYear" => %w[anySimpleType anyType].freeze,
@@ -221,7 +222,7 @@ module Lutaml
             return nil unless calendar_lexical_valid?(local, text)
 
             calendar_key(text)
-          when "date", "dateTime", "time"
+          when "date", "dateTime", "dateTimeStamp", "time"
             return nil unless lexical_answer(local, text) == true
 
             temporal_key(text)
@@ -307,10 +308,16 @@ module Lutaml
             true
           when *INTEGER_TYPES
             integer_valid?(local, value)
+          when "decimal"
+            xsd_collapse(value).match?(/\A[+-]?(?:\d+(?:\.\d*)?|\.\d+)\z/)
           when "date"
             date_valid?(value)
           when "dateTime"
             date_time_valid?(value)
+          when "dateTimeStamp"
+            # XSD 1.1 §3.4.28: the timezone is REQUIRED (ii01's
+            # "2004-02-01T00:00:00.999" is not a dateTimeStamp).
+            has_timezone?(value) && date_time_valid?(value)
           when "time"
             time_valid?(value)
           when "gYear", "gYearMonth", "gMonth", "gMonthDay", "gDay"
@@ -368,10 +375,10 @@ module Lutaml
 
         # NCName lexical pieces (Namespaces in XML): a Name with no
         # colon. ID, IDREF and ENTITY value spaces are NCNames.
-        NAME_START = /[A-Za-z_À-￿]/
-        NAME_START_WITH_COLON = /[A-Za-z_:À-￿]/
-        NAME_CHAR = /[A-Za-z0-9_.\-À-￿]/
-        NAME_CHAR_WITH_COLON = /[A-Za-z0-9_.\-:À-￿]/
+        NAME_START = /[A-Za-z_\u{C0}-\u{D7FF}\u{F900}-\u{FFFD}\u{10000}-\u{EFFFF}]/
+        NAME_START_WITH_COLON = /[A-Za-z_:\u{C0}-\u{D7FF}\u{F900}-\u{FFFD}\u{10000}-\u{EFFFF}]/
+        NAME_CHAR = /[A-Za-z0-9_.\-\u{B7}\u{C0}-\u{D7FF}\u{F900}-\u{FFFD}\u{10000}-\u{EFFFF}]/
+        NAME_CHAR_WITH_COLON = /[A-Za-z0-9_.\-:\u{B7}\u{C0}-\u{D7FF}\u{F900}-\u{FFFD}\u{10000}-\u{EFFFF}]/
 
         # Characters inside the broad À-￿ range that are NEVER XML
         # NameChars in any XML version: the multiply/divide signs, the
@@ -622,8 +629,8 @@ module Lutaml
         def range_domain(base)
           case base.to_s.split(":").last
           when "duration" then :duration
-          when "date", "dateTime", "time", "gYear", "gYearMonth",
-               "gMonth", "gMonthDay", "gDay"
+          when "date", "dateTime", "dateTimeStamp", "time", "gYear",
+               "gYearMonth", "gMonth", "gMonthDay", "gDay"
             :temporal
           end
         end
@@ -667,18 +674,90 @@ module Lutaml
         end
 
         # Calendar-derived types order by their fields; each XSD
-        # lexical form maps to a comparable numeric tuple. Timezones
-        # are stripped (the suite's range facets compare naive
-        # values); unparseable forms fall back to DateTime.
+        # lexical form maps to a comparable numeric tuple. A lexical
+        # carrying a timezone orders by INSTANT (XSD 1.1 §3.3.10:
+        # 2000-12-12+11:00 is later than 2000-12-12+13:00 — d3_3_10v01;
+        # gDay anchors the fragment on the spec's 1972 reference year).
+        # Naive forms keep the stripped calendar tuple.
         def temporal_key(value)
-          text = strip_timezone(value)
+          text = value.to_s.strip
+          return instant_key(text) if has_timezone?(text)
 
-          calendar_key(text) || begin
+          stripped = strip_timezone(text)
+          calendar_key(stripped) || begin
             require "date"
-            DateTime.parse(value.to_s)
+            DateTime.parse(text)
           end
         rescue StandardError
           nil
+        end
+
+        # Whether the lexical carries an XSD timezone (two-digit offsets
+        # only — "-5:00" is an invalid timezone, not one to normalize).
+        #
+        # @return [Boolean]
+        def has_timezone?(value)
+          value.to_s.strip.match?(/(?:[+-]\d{2}:\d{2}|Z)\z/)
+        end
+
+        # @return [DateTime, nil]
+        def instant_key(text)
+          stripped = strip_timezone(text)
+          offset = text[/([+-]\d{2}:\d{2}|Z)\z/, 1]
+          require "date"
+          if (date_part = stripped.match(DATE_LEXICAL))
+            return DateTime.new(date_part[1].to_i, date_part[2].to_i,
+                                date_part[3].to_i, 0, 0, 0,
+                                tz_offset(offset))
+          end
+          if (year_month = stripped.match(/\A(-?\d{4,})-(\d{2})\z/))
+            return DateTime.new(year_month[1].to_i, year_month[2].to_i, 1,
+                                0, 0, 0, tz_offset(offset))
+          end
+          if (day = stripped.match(/\A---(\d{2})\z/))
+            return DateTime.new(1972, 12, day[1].to_i, 0, 0, 0,
+                                tz_offset(offset))
+          end
+          if (month_day = stripped.match(/\A--(\d{2})-(\d{2})\z/))
+            return DateTime.new(1972, month_day[1].to_i, month_day[2].to_i,
+                                0, 0, 0, tz_offset(offset))
+          end
+          if (month = stripped.match(/\A--(\d{2})(?:--)?\z/))
+            return DateTime.new(1972, month[1].to_i, 1, 0, 0, 0,
+                                tz_offset(offset))
+          end
+          if (year = stripped.match(/\A(-?\d{4,})\z/))
+            return DateTime.new(year[1].to_i, 1, 1, 0, 0, 0,
+                                tz_offset(offset))
+          end
+
+          DateTime.parse(text)
+        rescue StandardError
+          nil
+        end
+
+        # @return [Rational]
+        def tz_offset(token)
+          return 0 if token.nil? || token == "Z"
+
+          sign = token.start_with?("-") ? -1 : 1
+          hours, minutes = token[1..].split(":").map(&:to_i)
+          Rational(sign * ((hours * 60) + minutes), 1440)
+        end
+
+        # The scale of a precisionDecimal lexical (XSD 1.1 §3.3.4):
+        # fractional digits minus the exponent (-63.123E-1 → 3 - (-1)
+        # = 4; -63.12345E1 → 5 - 1 = 4; -63e-4 → 0 - (-4) = 4). Special
+        # values INF/-INF/NaN have no scale (nil).
+        #
+        # @return [Integer, nil]
+        def precision_decimal_scale(value)
+          text = value.to_s.strip
+          match = text.match(/\A[+-]?(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?\z/)
+          return nil unless match
+          return nil unless match[1]&.match?(/\d/) || match[2]&.match?(/\d/)
+
+          (match[2] || "").length - (match[3] || "").to_i
         end
 
         # @return [Array<Integer>, nil] the calendar fields of an XSD

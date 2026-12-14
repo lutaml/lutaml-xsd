@@ -294,9 +294,17 @@ module Lutaml
             return false if depth > 10
 
             members.any? do |member_local|
-              override.name.to_s.split(":").last == member_local ||
-                validly_derived?(override, member_local, repository,
-                                 depth + 1)
+              next true if override.name.to_s.split(":").last == member_local
+              next true if validly_derived?(override, member_local, repository,
+                                            depth + 1)
+
+              member_type = repository&.resolve_named_type(member_local)
+              next false unless member_type.is_a?(
+                Lutaml::Xml::Schema::Xsd::SimpleType,
+              ) && member_type.union
+
+              union_member_derived?(override, member_type, repository,
+                                    depth + 1)
             end
           end
 
@@ -497,7 +505,7 @@ module Lutaml
               end
 
               if xml_element.children.empty? &&
-                  xml_element.text_content.to_s.strip.empty?
+                  xml_element.text_content.to_s.empty?
                 return true
               end
 
@@ -996,34 +1004,22 @@ module Lutaml
                                  collector)
             end
 
-            # List-derived types: pattern and enumeration facets apply
-            # to each ITEM of the list (XSD §4.3.4/4.3.5), and the
-            # lexical is whitespace-collapsed first (stH005/stG010).
+            # List-derived types: XSD Part 2 §4.3.4/4.3.5 — pattern,
+            # enumeration, and length facets on a restriction of a list
+            # apply to the whitespace-collapsed list lexical as a whole
+            # (d2_4_1_2v01: pattern '123 (\d+\s)*456'; stG010: collapsed
+            # 'CA' matches enumeration 'CA').
             if repository &&
                 list_derived?(restriction.base.to_s.split(":").last,
                               repository)
-              validate_list_item_facets(value, restriction, xml_element,
-                                        collector)
+              validate_facets(xsd_collapse(value), restriction, xml_element,
+                              collector, repository: repository)
               return
             end
 
             # Validate facets
             validate_facets(value, restriction, xml_element, collector,
                             repository: repository)
-          end
-
-          # Pattern/enumeration validation per list item.
-          #
-          # @return [void]
-          def validate_list_item_facets(value, restriction, xml_element,
-                                        collector)
-            collapsed = xsd_collapse(value)
-            collapsed.split.each do |item|
-              validate_pattern_facets(item, restriction, xml_element,
-                                      collector)
-              validate_enumeration_facets(item, restriction, xml_element,
-                                          collector)
-            end
           end
 
           # Validate base type
@@ -1103,6 +1099,42 @@ module Lutaml
                            bound: frac_limit.value },
               )
             end
+            validate_scale_facets(value, restriction, xml_element, collector)
+          end
+
+          # XSD 1.1 §4.3.17/4.3.18: minScale and maxScale bound the
+          # scale (fractional digits minus exponent) of a
+          # precisionDecimal lexical (d3_3_4ii01bi).
+          #
+          # @return [void]
+          def validate_scale_facets(value, restriction, xml_element, collector)
+            scale = precision_decimal_scale(value)
+            return unless scale
+
+            min_limit = Array(restriction.min_scale).first
+            if min_limit && scale < min_limit.value.to_i
+              report_error(
+                collector,
+                code: "min_scale_violation",
+                message: "Value '#{value}' has scale #{scale}, violating " \
+                         "minScale='#{min_limit.value}'",
+                location: xml_element.xpath,
+                context: { value: value, facet: "minScale",
+                           bound: min_limit.value },
+              )
+            end
+            max_limit = Array(restriction.max_scale).first
+            return unless max_limit && scale > max_limit.value.to_i
+
+            report_error(
+              collector,
+              code: "max_scale_violation",
+              message: "Value '#{value}' has scale #{scale}, violating " \
+                       "maxScale='#{max_limit.value}'",
+              location: xml_element.xpath,
+              context: { value: value, facet: "maxScale",
+                         bound: max_limit.value },
+            )
           end
 
           # Validate pattern facets
@@ -1324,7 +1356,9 @@ module Lutaml
               enum.value || enum.to_s
             end
 
-            return if allowed_values.include?(value)
+            normalized = facet_value(value, restriction)
+            return if allowed_values.include?(value) ||
+              allowed_values.include?(normalized)
             # Appendix E membership is by VALUE: timezone-shifted
             # lexical forms of the same instant are members (the #27
             # reading — "+00:00" equals "Z").
@@ -1418,6 +1452,18 @@ module Lutaml
                 validate_facets(item, named.restriction, xml_element,
                                 collector)
               end
+              return
+            end
+            if named.nil? && !ValueSpace::BUILTIN_ANCESTORS.key?(local) &&
+                !builtin_base?(list.item_type.to_s)
+              report_error(
+                collector,
+                code: "unresolved_item_type",
+                message: "List itemType '#{list.item_type}' does not " \
+                         "resolve to a known simple type",
+                location: xml_element.xpath,
+                context: { item_type: list.item_type.to_s },
+              )
               return
             end
 

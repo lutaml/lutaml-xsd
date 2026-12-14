@@ -218,7 +218,12 @@ module Lutaml
               return
             end
 
-            Array(sequence.element).each do |element|
+            elements = Array(sequence.element)
+            elements.each do |element|
+              next if overlapping_substitution_sibling?(
+                parent_element, element, elements, repository
+              )
+
               validate_element_occurrence(parent_element, element, collector,
                                           repository: repository,
                                           wildcards: wildcards,
@@ -578,6 +583,30 @@ module Lutaml
                                           wildcards: wildcards,
                                           name_counts: name_counts,
                                           container_min: container_min)
+            end
+          end
+
+          # Whether another sibling particle in the same sequence can
+          # match the SAME instance child (e.g., XSD 1.1 multi-head
+          # substitutionGroup="elem0 elem1" — s2_2_2v01/02): per-
+          # particle counting double-counts such children; the content
+          # rule's NFA matcher already enforces exact positional bounds.
+          #
+          # @return [Boolean]
+          def overlapping_substitution_sibling?(parent_element, element,
+                                                siblings, repository)
+            return false if siblings.size < 2
+
+            others = siblings.reject { |s| s.equal?(element) }
+            parent_element.children.any? do |child|
+              next false unless
+                particle_matches_declaration?(child, element, repository) ||
+                  substitution_member?(child, element, repository)
+
+              others.any? do |other|
+                particle_matches_declaration?(child, other, repository) ||
+                  substitution_member?(child, other, repository)
+              end
             end
           end
 

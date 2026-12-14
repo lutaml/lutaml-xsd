@@ -188,10 +188,12 @@ module Lutaml
           def evaluate_field_row(node, fields, raws, constraint,
                                  owner_element, repository)
             values = []
+            nodes = []
             ambiguous = false
             non_simple = false
             fields.each_with_index do |field, index|
               matched = field_nodes(node, field)
+              nodes << matched.first
               # A field evaluating to a node-set with more than one
               # member violates the constraint (XSD 1.0 §3.11.4).
               ambiguous = true if matched.size > 1
@@ -222,7 +224,7 @@ module Lutaml
                           field_node_value(matched.first)
                         end
             end
-            [values, ambiguous, non_simple]
+            [values, nodes, ambiguous, non_simple]
           end
 
           def collect_values(xml_element, constraint, collector, repository,
@@ -438,7 +440,7 @@ module Lutaml
           # @return [ValueKey, String, Array, nil]
           def assess_field_row(node, context)
             fields = context.fields
-            values, ambiguous, non_simple =
+            values, nodes, ambiguous, non_simple =
               evaluate_field_row(node, fields, context.raws,
                                  context.constraint, context.owner_element,
                                  context.repository)
@@ -510,7 +512,8 @@ module Lutaml
             end
 
             canonical = fields.each_with_index.map do |field, index|
-              declared = field_declared_type(node, field, context.repository)
+              declared = field_declared_type(node, field, context.repository,
+                                             matched_node: nodes[index])
               value_key(values[index], declared, context.repository)
             end
             canonical.length == 1 ? canonical.first : canonical
@@ -523,7 +526,7 @@ module Lutaml
           # space follows the INSTANCE type, idF-class).
           #
           # @return [String, nil]
-          def field_declared_type(node, field, repository)
+          def field_declared_type(node, field, repository, matched_node: nil)
             if field.to_s.start_with?("@")
               attr_local = field.sub(/\A@/, "").sub(/\A[\w.-]+:/, "")
               parent_decl = repository&.resolve(node.name,
@@ -534,7 +537,8 @@ module Lutaml
 
               repository.declared_attribute_type(parent_type, attr_local)
             else
-              override = node.attributes.find do |candidate|
+              target = matched_node.is_a?(Moxml::Element) ? matched_node : node
+              override = target.attributes.find do |candidate|
                 candidate.name == "type" && candidate.namespace&.uri ==
                   XSI_NAMESPACE
               end
@@ -552,7 +556,7 @@ module Lutaml
               )
               return override_local if builtin_override
 
-              repository&.resolve(node.name, node.namespace_uri)
+              repository&.resolve(target.name, target.namespace_uri)
                 &.type.to_s.split(":").last.then do |t|
                   t.to_s.empty? ? nil : t
                 end
@@ -575,7 +579,8 @@ module Lutaml
             when :decimal
               ValueKey.new(:decimal, canonical_field_value(raw))
             when :float
-              ValueKey.new(:float, raw.to_s.strip.to_f)
+              lexical = raw.to_s.strip
+              ValueKey.new(:float, lexical == "NaN" ? :nan : lexical.to_f)
             when :boolean
               boolean_key(raw)
             when :temporal

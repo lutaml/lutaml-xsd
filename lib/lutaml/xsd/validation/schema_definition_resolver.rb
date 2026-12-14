@@ -1699,6 +1699,9 @@ module Lutaml
         # wins, absent form follows elementFormDefault, and top-level
         # declarations are always qualified.
         def effective_element_namespace(element, namespace, kind, schema)
+          explicit = element.target_namespace.to_s
+          return explicit if explicit.match?(/\S/)
+
           form = element.form.to_s
           return nil if form == "unqualified"
           return namespace if form == "qualified"
