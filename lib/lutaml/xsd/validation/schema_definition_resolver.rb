@@ -525,10 +525,30 @@ module Lutaml
         # for the ns-c element — a same-local-name swap).
         #
         # @return [Array<Object>]
+        # The child documents a schema reaches: resolved xs:include
+        # and xs:import targets, plus the COMPOSED VIEWS of its
+        # xs:override entries (XSD 1.1 §4.2.4 — the view replaces the
+        # referenced document for every reference made from here).
+        #
+        # @param schema [Lutaml::Xml::Schema::Xsd::Schema]
+        # @return [Array<Lutaml::Xml::Schema::Xsd::Schema>]
+        def nested_documents(schema)
+          documents = Array(schema.include) + Array(schema.import)
+          Array(schema.override).each do |entry|
+            next unless entry.is_a?(Lutaml::Xml::Schema::Xsd::Override)
+
+            view = entry.composed
+            documents << view if view.is_a?(Lutaml::Xml::Schema::Xsd::Schema)
+          end
+          documents.select do |doc|
+            doc.is_a?(Lutaml::Xml::Schema::Xsd::Schema)
+          end
+        end
+
         def find_nested_named_types(local_name, schema, depth = 0)
           return [] if depth > 8
 
-          (Array(schema.include) + Array(schema.import)).flat_map do |nested|
+          nested_documents(schema).flat_map do |nested|
             next [] unless nested.is_a?(Lutaml::Xml::Schema::Xsd::Schema)
 
             found = Array(nested.complex_type).find do |ct|
@@ -874,7 +894,7 @@ module Lutaml
         def find_nested_group(local_name, schema, depth = 0)
           return nil if depth > 8
 
-          (Array(schema.include) + Array(schema.import)).each do |nested|
+          nested_documents(schema).each do |nested|
             next unless nested.is_a?(Lutaml::Xml::Schema::Xsd::Schema)
 
             found = Array(nested.group).find { |g| g.name == local_name }
@@ -1500,6 +1520,25 @@ module Lutaml
             next if held_signatures.include?(schema_signature(nested))
 
             index_schema(index, nested)
+          end
+
+          # xs:override (XSD 1.1 §4.2.4): the model composes the view
+          # of the referenced document ON the override entry
+          # (Override#composed — the target's components with this
+          # override's same-named children substituted). The composed
+          # view is the referenced document for every reference made
+          # from here, so its declarations index like an included
+          # document's (Override/over001-030: the overriding document
+          # alone is the suite's listed schema — the target is reached
+          # only through this composition).
+          Array(schema.override).each do |entry|
+            next unless entry.is_a?(Lutaml::Xml::Schema::Xsd::Override)
+
+            view = entry.composed
+            next unless view.is_a?(Lutaml::Xml::Schema::Xsd::Schema)
+            next if held_signatures.include?(schema_signature(view))
+
+            index_schema(index, view, held_signatures, namespace)
           end
 
           # xs:redefine replaces an attributeGroup with a body whose
