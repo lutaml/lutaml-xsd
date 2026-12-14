@@ -2077,3 +2077,46 @@ family clears 20 → 0):
   natively-compiled override schema (leptris already evaluates
   overridden assertions — only root discovery was skipping it).
 
+## The element-facet tails round (2026-12-14): datatypes, facets, xs:all, multi-head substitution, XML 1.1 names
+
+32 wins, ZERO regressions (1.0 stable 4667/4696; 1.1: 5924 →
+**5956/6048 = 98.48%**, failures 124 → 92):
+
+- **Datatypes**: decimal + dateTimeStamp lexicals in `ValueSpace`
+  (the timestamp timezone REQUIRED); timezone-aware UTC-instant range
+  comparisons for date/gDay (the +11:00 vs +13:00 ordering; calendar
+  fragments anchor on the 1972 reference year, mixed-tz facets
+  abstain); precisionDecimal minScale/maxScale on the element lane
+  (class-gated to RestrictionSimpleType).
+- **Facets**: restriction-of-list pattern/enumeration/length apply to
+  the whole collapsed list lexical (§4.3.4 — d2_4_1_2v01);
+  enumerations compare the whiteSpace-normalized lexical
+  (d4_3_6v01's collapse-to-empty); xsi:nil content check is now
+  STRICT (whitespace text nils a nillable mixed element — all004.n02);
+  an unresolvable list itemType rejects the instance (missing006.n1);
+  nested-union member derivation for xsi:type (s3_16_2v07's
+  unionAll→union1All→u1_string flatten).
+- **xs:all (XSD 1.1)**: all-to-all extension merges both member sets
+  into one all (§3.4.2.3.3 — all301/304/306); the matcher's new
+  ExactAll path enforces exact per-member minOccurs..maxOccurs on
+  element AND wildcard members with element-over-wildcard capacity
+  spillover (§3.8.4 — all304's wildcard minimums); all314's optional
+  alls carry their own minOccurs; element-only complex types reject
+  non-whitespace character data (§3.4.4 — all307.n01).
+- **Multi-head substitutionGroup** (XSD 1.1 §2.2.2.3): the chains
+  walk EVERY head (substitutionGroup="h1 h2" — Subsgroup 001/002,
+  s2_2_2v01/02); the occurrence rule abstains when a sibling
+  declaration can match the same child (per-name counting cannot
+  attribute).
+- **XML 1.1 names**: \i/\I/\c/\C translate through the exact
+  XML 1.0 5e / 1.1 NameStartChar + NameChar productions (astral
+  U+10000-EFFFF included — xv006/xv008/xv009.v02); local element
+  declarations honor an explicit `targetNamespace` attribute
+  (constraintsOnAttribute family).
+- **Identity constraints**: IC field values resolve their declared
+  type on the MATCHED field node (not the selector node), and
+  float/double keys treat NaN as equal to NaN (bug 9196 —
+  unique003.n1); the xpathDefaultNS keyref case passes through the
+  field-node fix.
+
+
