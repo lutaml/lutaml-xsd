@@ -11,6 +11,10 @@ RSpec.describe Lutaml::Xsd::Commands::TreeCommand do
   # Create a minimal test package for testing
   def create_test_package
     temp_file = Tempfile.new(["test_package", ".lxr"])
+    # Keep the Tempfile object reachable for the whole example: when it is
+    # collected its finalizer unlinks the package, which deleted the file
+    # mid-example during a full-suite GC and broke `File.size`.
+    @test_package_file = temp_file
     temp_file.close
 
     Zip::File.open(temp_file.path, create: true) do |zipfile|
@@ -54,7 +58,7 @@ RSpec.describe Lutaml::Xsd::Commands::TreeCommand do
   end
 
   after do
-    FileUtils.rm_f(test_package_path)
+    @test_package_file&.unlink
   end
 
   describe "#initialize" do
