@@ -2,6 +2,6 @@
 
 module Lutaml
   module Xsd
-    VERSION = "1.2.145"
+    VERSION = "1.2.146"
   end
 end
