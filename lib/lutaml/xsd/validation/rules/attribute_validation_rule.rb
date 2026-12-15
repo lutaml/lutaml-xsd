@@ -234,7 +234,11 @@ module Lutaml
                                                  xml_element, seen)
               end
 
-              type_def = resolve_type(schema_def, repository)
+              # XSD 1.1 §3.13.3: a matching xs:alternative's type
+              # replaces the declared type's attribute surface.
+              cta = xml_element &&
+                cta_selected_type(xml_element, schema_def, repository)
+              type_def = cta || resolve_type(schema_def, repository)
               if type_def
                 return collect_schema_attributes(type_def, repository,
                                                  xml_element, seen)

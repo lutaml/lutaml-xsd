@@ -459,7 +459,11 @@ module Lutaml
 
             case schema_def
             when Lutaml::Xml::Schema::Xsd::Element
-              type_def = resolve_type(schema_def, repository)
+              # XSD 1.1 §3.13.3: a matching xs:alternative's type
+              # replaces the declared type's content model.
+              type_def = cta_selected_type(xml_element, schema_def,
+                                           repository) ||
+                resolve_type(schema_def, repository)
               return [] unless type_def
 
               type_particles(type_def, repository, {}.compare_by_identity)

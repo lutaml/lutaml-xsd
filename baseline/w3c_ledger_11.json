@@ -1,9 +1,9 @@
 {
   "provenance": {
     "generated": "2026-12-15",
-    "git": "26bbf58"
+    "git": "97b9775"
   },
-  "passed": 5977,
+  "passed": 5980,
   "total": 6048,
   "failures": [
     "All/all007/all007.v01.xml",
@@ -17,7 +17,6 @@
     "CTA/cta0007/cta0007.n01",
     "CTA/cta0008/cta0008.v01",
     "CTA/cta0021/cta0021.v01",
-    "CTA/cta0044/cta0044.n01",
     "DataTypes_w3c/gMonth_pattern001_1274/gMonth_pattern001_1274.v",
     "Open/open002/open002.v1.xml",
     "Open/open002/open002.v2.xml",
@@ -63,7 +62,6 @@
     "TargetNS/target001/target001.v1.xml",
     "Wild/wild046/wild046.v1.xml",
     "Wild/wild074/wild074.v1.xml",
-    "assert/assert_019/assert_019_2",
     "assert/assert_029/assert_029_2",
     "constraintsOnAttribute/s3_2_3v01/s3_2_3v01i",
     "constraintsOnAttribute/s3_2_3v04/s3_2_3v04i",
@@ -75,8 +73,7 @@
     "openContent/s3_4_1v02/s3_4_1v02i",
     "openContent/s3_4_1v04/s3_4_1v04i",
     "openContent/s3_4_1v08/s3_4_1v08i",
-    "targetNamespace/targetNamespace_005/targetNamespace_005_2",
-    "typeAlternativesMixed/typeAlternatives_001/typeAlternatives_001_2"
+    "targetNamespace/targetNamespace_005/targetNamespace_005_2"
   ],
   "excluded": []
 }

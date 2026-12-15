@@ -2206,6 +2206,32 @@ REMAINDER 27 (1.0): the contested tail + stE069 (leptris-ruby#713).
 The native compile hang is filed with leptris with the sample
 evidence.
 
+## The CTA dispatch round (2026-12-15): conditional type assignment replaces the declared type
+
+3 wins, ZERO regressions (1.0 unchanged 4669/4696; 1.1 5977 →
+**5980/6048 = 98.88%**, failures 71 → 68):
+
+- **XSD 1.1 §3.13.3 conditional type assignment**: the FIRST
+  xs:alternative whose test condition holds REPLACES the declared
+  type for every assessment — the type rule (complex/simple/builtin
+  checks), the content rule's effective particles, and the attribute
+  surface check. The test XPath is evaluated against the instance
+  element via moxml (`mox.xpath(test)`; a boolean answers directly, a
+  node-set by non-emptiness); an alternative with no test is the
+  fallback. Wins: assert_019_2, typeAlternatives_001_2, and
+  cta0044.n01 (the selected aType_f's `use="prohibited"` `r` attribute
+  is caught through the alternative's attribute surface).
+- Only NAMED alternative types resolve — inline complexType/simpleType
+  bodies and vc:* conditional attributes remain unmapped by the 0.12
+  model (lutaml/lutaml#1620).
+
+REMAINDER 68 (1.1): Regex_w3c 21 contested, Open 19 + openContent 4 +
+defaultAttributesApply 4 (defaultOpenContent model+engine gaps —
+#1620 + leptris-ruby#714), CTA 9 (moxml#622/#632 + inline
+alternatives), Wild 2, constraintsOnAttribute 2, and singletons
+(All/all007 #1620, Assert/assert011, TargetNS/targetNamespace ...).
+REMAINDER 27 (1.0): the contested tail + stE069 (leptris-ruby#713).
+
 
 
 
