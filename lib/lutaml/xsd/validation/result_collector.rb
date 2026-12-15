@@ -42,11 +42,25 @@ module Lutaml
           # (native node keyed), published for the engine's
           # skip-suppression walk (QFE1700c1).
           @content_claims = {}.compare_by_identity
+          # Elements whose children the Ruby NFA matcher ACCEPTED in
+          # the real walk (native node keyed) — the arbitration's
+          # engine-content refutation set.
+          @content_accepted = {}.compare_by_identity
         end
 
         # The content matcher's deterministic claims for the last
         # matched content model (native node → [kind, particle]).
         attr_accessor :content_claims
+
+        # @return [void]
+        def record_content_accepted(claim_key)
+          @content_accepted[claim_key] = true
+        end
+
+        # @return [Boolean]
+        def content_accepted?(claim_key)
+          @content_accepted.key?(claim_key)
+        end
 
         # Add an error to the collection
         #

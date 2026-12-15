@@ -45,6 +45,37 @@ module Lutaml
         # The engine findings carry no structured location for these
         # shapes; the element NAME leads the message.
         ENGINE_ELEMENT_NAME = /\Aelement ['"]([^'"]+)['"] @/
+        # The engine's content-model rejection shapes (native validate).
+        ENGINE_CONTENT_MARKER =
+          /children do not match the content model|content model is empty/
+        # The engine's xsi:nil rejection — arbitrable when the
+        # declaration IS nillable on the Ruby surface (the engine's
+        # nillable check misses nillable spellings, all004.v02).
+        ENGINE_NILLABLE_MARKER = /is not nillable but carries xsi:nil/
+
+        # Container classes and their member accessors, for the
+        # contains-all? walk (both model families).
+        ALL_WALK_MEMBER_KINDS = {
+          Lutaml::Xml::Schema::Xsd::ComplexType => %i[
+            sequence choice all group
+          ],
+          Lutaml::Xml::Schema::Xsd::ExtensionComplexContent => %i[
+            sequence choice all group
+          ],
+          Lutaml::Xml::Schema::Xsd::RestrictionComplexContent => %i[
+            sequence choice all group
+          ],
+          Lutaml::Xml::Schema::Xsd::Sequence => %i[
+            element any sequence choice group
+          ],
+          Lutaml::Xml::Schema::Xsd::Choice => %i[
+            element any sequence choice group
+          ],
+          Lutaml::Xml::Schema::Xsd::All => %i[element any],
+          Lutaml::Xsd::Sequence => %i[element any sequence choice group],
+          Lutaml::Xsd::Choice => %i[element any sequence choice group],
+          Lutaml::Xsd::All => %i[element any],
+        }.freeze
 
         # Facet readers every simple-type restriction model declares;
         # a chain with ANY of these set is not a pure-pattern chain.
@@ -214,6 +245,176 @@ module Lutaml
           arbitrate_engine_wildcard_findings
           arbitrate_engine_strict_attribute_findings
           arbitrate_engine_lexical_findings
+          arbitrate_engine_content_findings
+          arbitrate_engine_nillable_findings
+        end
+
+        # The engine's content-model rejections on newly-assessed
+        # schemas arbitrate against the Ruby NFA: when the Ruby content
+        # walk is completely clean on every element the finding's name
+        # matches, the engine verdict is a false positive on the
+        # all-optional/all-container shapes it mis-compiles
+        # (Particles_w3c/particlesEa, Group_w3c/groupO004). The Ruby
+        # matcher stays the structural authority.
+        #
+        # @return [void]
+        def arbitrate_engine_content_findings
+          return unless @document
+
+          resolver = SchemaDefinitionResolver.new(@repository)
+          resolver.schema_version = @config&.schema_version
+          @group_walk_resolver = resolver
+          @result_collector.errors.reject! do |error|
+            next false unless error.code == EngineContext::ENGINE_CODE
+            next false unless error.message.match?(ENGINE_CONTENT_MARKER)
+
+            name = error.message.match(ENGINE_ELEMENT_NAME)&.[](1)
+            next false unless name
+
+            elements = document_elements_named(name)
+            next false if elements.empty?
+
+            # Two gates: the Ruby matcher must have ACCEPTED the
+            # element's children in the real walk, and the content
+            # model must contain an xs:all — the compositor the native
+            # engine mis-compiles for all-optional members
+            # (particlesEa/groupO004's false rejects). Every other
+            # engine content finding stays: it is frequently the ONLY
+            # detector (wildcard-strict shapes, CTA compositions,
+            # redefine bodies).
+            elements.all? do |element|
+              next false unless
+                @result_collector.content_accepted?(
+                  content_rule.element_claim_key(element),
+                )
+
+              declaration = resolver.resolve(element.name,
+                                             element.namespace_uri)
+              model = declaration &&
+                resolver.content_model_for(declaration)
+              content_model_contains_all?(model) &&
+                !model_has_wildcard?(model) &&
+                # An effective openContent wildcard changes the child set
+                # in ways the engine cannot see — its rejection may be
+                # exactly about the wildcard-admitted child
+                # (openContent/s3_4_1ii05).
+                content_rule.effective_open_content(
+                  element, declaration, resolver
+                ).nil?
+            end
+          end
+        end
+
+        # @return [Boolean]
+        def content_model_contains_all?(model)
+          return false if model.nil?
+
+          contains_all?(model, {}.compare_by_identity)
+        end
+
+        # @return [Boolean]
+        def model_has_wildcard?(model)
+          return false if model.nil?
+
+          has_wildcard?(model, {}.compare_by_identity)
+        end
+
+        # @return [Boolean]
+        def has_wildcard?(particle, seen)
+          return false if particle.nil? || seen.key?(particle)
+
+          seen[particle] = true
+          return true if particle.is_a?(Lutaml::Xsd::Any) ||
+            particle.is_a?(Lutaml::Xml::Schema::Xsd::Any)
+
+          members = nil
+          if particle.is_a?(Lutaml::Xml::Schema::Xsd::Group)
+            members = group_container_for_walk(particle)
+          end
+          if members.nil?
+            member_kinds = ALL_WALK_MEMBER_KINDS.find do |klass, _|
+              particle.is_a?(klass)
+            end
+            return false unless member_kinds
+
+            members = member_kinds[1].flat_map do |kind|
+              Array(particle.public_send(kind)).compact
+            end
+          end
+          members.any? { |child| has_wildcard?(child, seen) }
+        end
+
+        # @return [Boolean]
+        def contains_all?(particle, seen)
+          return false if particle.nil? || seen.key?(particle)
+
+          seen[particle] = true
+          return true if particle.is_a?(Lutaml::Xsd::All) ||
+            particle.is_a?(Lutaml::Xml::Schema::Xsd::All)
+
+          members = nil
+          if particle.is_a?(Lutaml::Xml::Schema::Xsd::Group)
+            members = group_container_for_walk(particle)
+          end
+          if members.nil?
+            member_kinds = ALL_WALK_MEMBER_KINDS.find do |klass, _|
+              particle.is_a?(klass)
+            end
+            return false unless member_kinds
+
+            members = member_kinds[1].flat_map do |kind|
+              Array(particle.public_send(kind)).compact
+            end
+          end
+          members.any? { |child| contains_all?(child, seen) }
+        end
+
+        # @return [Array, nil] nil when the group does not resolve
+        def group_container_for_walk(group)
+          local = (group.ref || group.name).to_s.split(":").last
+          declaration = local && @group_walk_resolver&.resolve_group(local)
+          return nil unless declaration
+
+          container = Array(declaration.sequence).first ||
+            Array(declaration.choice).first || Array(declaration.all).first
+          container ? [container] : nil
+        end
+
+        # @return [Object]
+        def content_rule
+          @content_rule ||= @rule_registry.all_rules(enabled_only: false)
+            .find { |r| r.is_a?(Rules::ContentModelValidationRule) }
+        end
+
+        # The engine's xsi:nil rejection drops when the declaration is
+        # nillable on the Ruby surface — the engine's nillable check
+        # misses nillable spellings (All/all004.v02).
+        #
+        # @return [void]
+        def arbitrate_engine_nillable_findings
+          return unless @document
+
+          resolver = SchemaDefinitionResolver.new(@repository)
+          resolver.schema_version = @config&.schema_version
+          @result_collector.errors.reject! do |error|
+            next false unless error.code == EngineContext::ENGINE_CODE
+            next false unless error.message.match?(ENGINE_NILLABLE_MARKER)
+
+            # The nillable finding spells its element in ANGLE brackets
+            # (element <doc> is not nillable...) — the other findings
+            # quote theirs.
+            name = error.message.match(%r{\Aelement <([^>]+)>})&.[](1)
+            next false unless name
+
+            elements = document_elements_named(name)
+            next false if elements.empty?
+
+            elements.all? do |element|
+              declaration = resolver.resolve(element.name,
+                                             element.namespace_uri)
+              declaration&.nillable.to_s.match?(/\A(true|1)\z/)
+            end
+          end
         end
 
         # @return [void]

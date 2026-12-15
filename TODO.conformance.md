@@ -2163,5 +2163,49 @@ alternatives; Regex 21 contested; wild046 lutaml#1606; gMonth_
 pattern001 contested. REMAINDER 27 (1.0): attP031/attZ015 flip,
 stE069 leptris-ruby#713 (phantom assertion), the contested tail.
 
+## The guard-policy round (2026-12-15): per-path occurrence products, engine un-gating, claim-gated arbitration
+
+10 wins, ZERO regressions (1.0 4667 → 4669/4696; 1.1 5967 →
+**5977/6048 = 98.72%**, failures 81 → 71):
+
+- **OccurrenceProductGuard per-path products**: the guard multiplied
+  occurrence bounds across SIBLINGS — siblings live on different
+  root-to-leaf paths, so their bounds never compound (only nesting
+  does). The twin-unbounded schema (d4_3_15ii04) gated the engine's
+  assertion evaluation; the per-path max now un-gates it while the
+  crash class (particlesZ034_b's nested products) stays gated. Group
+  refs without an expander degrade to the per-path product instead of
+  blanket-gating (assert/assert_018).
+- **Engine un-gating falses**: the newly-assessed schemas surface
+  engine false content rejects on all-optional/all-container shapes
+  (particlesEa004/011/018, groupO004v) and a nillable miss
+  (all004.v02). Two arbitrations, both tightly gated:
+  engine content findings drop only when the Ruby matcher ACCEPTED
+  the element in the real walk (published claims) AND the model
+  contains an xs:all AND has no wildcard AND carries no effective
+  openContent — every other engine content finding stays (wildZ010's
+  wildcard-strict, CTA compositions, redefine bodies, s3_4_6ii03's
+  notQName are engine-only detectors); engine nillable findings drop
+  when the declaration is nillable (angle-bracket element spelling).
+- **xs:redefine + unbounded-wildcard schemas stay engine-gated**:
+  the native `xsd_check_substitution_groups` goes pathological
+  (hours inside strcmp loops) compiling schQ3_a's redefine-with-
+  unbounded-##any-choice after accumulated compiles in one process —
+  the shape is gate-checked per schema (both model families walked,
+  ancestor bounds carried down). Plain redefines keep the engine's
+  composed coverage (Open/open042's restriction detection).
+- **The engine content short-circuit no longer swallows all-shape
+  assessments** — an xs:all anywhere in the model (group refs
+  expanded) stays Ruby-decided, publishing the accept claims the
+  arbitration consumes.
+
+REMAINDER 71 (1.1): defaultOpenContent 24 (model+engine gated),
+CTA 10 (moxml#622/#632 + model-gated inline alternatives), Regex 21
+contested, assertion singletons 3, Regex_w3c/others — see register.
+REMAINDER 27 (1.0): the contested tail + stE069 (leptris-ruby#713).
+The native compile hang is filed with leptris with the sample
+evidence.
+
+
 
 
