@@ -51,6 +51,16 @@ module Lutaml
             :structure
           end
 
+          # The arbitration keys elements by the SAME native-node face
+          # the matcher's claims use (claim_key is the shared private
+          # face; this is its public accessor).
+          #
+          # @param element [Object]
+          # @return [Object]
+          def element_claim_key(element)
+            claim_key(element)
+          end
+
           # Rule description
           #
           # @return [String]
@@ -114,14 +124,16 @@ module Lutaml
 
             handled = if open_content.nil? &&
                 !top_level_all?(particles) &&
+                !particles_contain_all?(particles, repository) &&
                 occurrence_guard(repository).particles_safe?(particles)
                         # The engine cannot see the type's openContent
                         # wildcard, so a model carrying one stays
-                        # Ruby-decided; a top-level xs:all's exact member
-                        # bounds (XSD 1.1) stay Ruby-decided too — the
-                        # engine serializes the COMBINED all-to-all view
-                        # and its short-circuit never fires on those
-                        # (All/all304/306/307).
+                        # Ruby-decided; an xs:all anywhere in the model
+                        # stays Ruby-decided too — the native engine
+                        # mis-compiles all-optional members
+                        # (particlesEa/groupO004) and the Ruby matcher
+                        # must publish its accept verdict for the
+                        # arbitration's refutation set.
                         engine_content_check(xml_element,
                                              collector) == :handled
                       else
@@ -194,6 +206,28 @@ module Lutaml
                particles.first.is_a?(Lutaml::Xml::Schema::Xsd::All))
           end
 
+          # Whether an xs:all sits anywhere in the particle tree —
+          # including inside groups (expanded through the repository)
+          # and nested compositors.
+          #
+          # @return [Boolean]
+          def particles_contain_all?(particles, repository = nil,
+                                     seen = {}.compare_by_identity)
+            particles.any? do |particle|
+              next true if particle.is_a?(Lutaml::Xsd::All) ||
+                particle.is_a?(Lutaml::Xml::Schema::Xsd::All)
+              next false if seen.key?(particle)
+
+              seen[particle] = true
+              members = if particle.is_a?(Lutaml::Xml::Schema::Xsd::Group)
+                          expand_group_container(particle, repository)
+                        else
+                          collect_particles(particle)
+                        end
+              particles_contain_all?(members, repository, seen)
+            end
+          end
+
           def occurrence_guard(repository)
             OccurrenceProductGuard.new(
               group_expander: ->(group) do
@@ -243,6 +277,10 @@ module Lutaml
               collector.content_claims = claims.each_with_object(
                 {}.compare_by_identity,
               ) { |(node, claim), map| map[claim_key(node)] = claim }
+              # The element's children MATCHED the Ruby NFA — the
+              # arbitration's engine-content refutation set
+              # (particlesEa/groupO004's engine false-rejects).
+              collector.record_content_accepted(claim_key(xml_element))
               scan_wildcard_strict_usage(xml_element, particles, collector,
                                          repository, owner_ns)
               return

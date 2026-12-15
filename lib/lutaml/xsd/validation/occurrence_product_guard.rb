@@ -82,7 +82,16 @@ module Lutaml
           @container_particles.call(type).all? do |particle|
             if group_ref?(particle)
               expanded = @group_expander&.call(particle)
-              expanded && particles_safe?(expanded)
+              # An unresolvable group ref still goes through the
+              # per-path product: the ref itself proxies unbounded
+              # (65536), so real blowups stay gated while flat group
+              # references do not blanket-gate the engine's assertion
+              # evaluation (assert/assert_018).
+              if expanded
+                particles_safe?(expanded)
+              else
+                product(particle, 1, 0) < CAP
+              end
             else
               product(particle, 1, 0) < CAP
             end
@@ -114,11 +123,16 @@ module Lutaml
           acc *= [step, 1].max
           return acc if acc > CAP
 
-          child_particles(particle).each do |child|
-            acc = product(child, acc, depth + 1)
-            return acc if acc > CAP
+          # Per-PATH products: siblings live on DIFFERENT root-to-leaf
+          # paths, so their bounds never multiply — a sequence of two
+          # unbounded elements is one automaton per child (sizes ADD),
+          # not one 65536^2 product (d4_3_15's twin unbounded elements
+          # wrongly gated the engine's assertion evaluation). Only
+          # NESTING compounds.
+          totals = child_particles(particle).map do |child|
+            product(child, acc, depth + 1)
           end
-          acc
+          (totals + [acc]).max
         end
 
         private

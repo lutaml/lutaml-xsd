@@ -134,11 +134,81 @@ module Lutaml
           end
 
           # An unassessable schema (not a Schema object, malformed model)
-          # keeps the engine inert for it — never a warning.
+          # keeps the engine inert for it — never a warning. An
+          # xs:redefine schema whose content models carry an unbounded
+          # wildcard stays Ruby-decided as well: the native
+          # substitution-group scan over wildcard-heavy redefines goes
+          # pathological after accumulated compiles in one process
+          # (schQ3's xsd_check_substitution_groups hang — hours inside
+          # strcmp loops), while plain redefines keep the engine's
+          # composed coverage (Open/open042's restriction detection).
           def schema_safe_for_engine?(schema)
+            return false if redefine_unbounded_wildcard?(schema)
+
             OccurrenceProductGuard.for_schema(schema).schema_safe?(schema)
           rescue StandardError
             false
+          end
+
+          # @return [Boolean]
+          def redefine_unbounded_wildcard?(schema)
+            return false unless Array(schema.redefine).any?
+
+            (Array(schema.complex_type) +
+             Array(schema.element).filter_map(&:complex_type)).any? do |type|
+              unbounded_wildcard?(type, {}.compare_by_identity, false)
+            end
+          end
+
+          # Particle readers per model class — ComplexType holds the
+          # compositors directly; nested containers carry their members.
+          # BOTH model families appear (the 0.12 parse produces the
+          # Xml::Schema::Xsd classes; legacy fixtures the Lutaml::Xsd
+          # ones).
+          REDEFINE_MEMBER_KINDS = {
+            Lutaml::Xml::Schema::Xsd::ComplexType => %i[
+              sequence choice all group
+            ],
+            Lutaml::Xml::Schema::Xsd::Sequence => %i[
+              element any sequence choice group
+            ],
+            Lutaml::Xml::Schema::Xsd::Choice => %i[
+              element any sequence choice group
+            ],
+            Lutaml::Xml::Schema::Xsd::All => %i[element any],
+            Lutaml::Xsd::Sequence => %i[element any sequence choice group],
+            Lutaml::Xsd::Choice => %i[element any sequence choice group],
+            Lutaml::Xsd::All => %i[element any],
+          }.freeze
+
+          # The wildcard itself may sit under an UNBOUNDED container
+          # (schQ3_a's choice{unbounded} > any) — the ancestor bound
+          # carries down.
+          #
+          # @return [Boolean]
+          def unbounded_wildcard?(type, seen, within_unbounded)
+            return false if type.nil? || seen.key?(type)
+
+            seen[type] = true
+            kinds = REDEFINE_MEMBER_KINDS.find { |klass, _| type.is_a?(klass) }
+            particles =
+              if kinds
+                kinds[1].flat_map do |kind|
+                  Array(type.public_send(kind)).compact
+                end
+              else
+                [type]
+              end
+            particles.any? do |particle|
+              if particle.is_a?(Lutaml::Xsd::Any) ||
+                  particle.is_a?(Lutaml::Xml::Schema::Xsd::Any)
+                within_unbounded || particle.max_occurs.to_s == "unbounded"
+              else
+                deep = within_unbounded ||
+                  particle.max_occurs.to_s == "unbounded"
+                unbounded_wildcard?(particle, seen, deep)
+              end
+            end
           end
 
           # Whether the adapter ships an XSD validator.

@@ -1,9 +1,9 @@
 {
   "provenance": {
-    "generated": "2026-12-14",
-    "git": "21984e5"
+    "generated": "2026-12-15",
+    "git": "26bbf58"
   },
-  "passed": 5967,
+  "passed": 5977,
   "total": 6048,
   "failures": [
     "All/all007/all007.v01.xml",
@@ -63,24 +63,14 @@
     "TargetNS/target001/target001.v1.xml",
     "Wild/wild046/wild046.v1.xml",
     "Wild/wild074/wild074.v1.xml",
-    "assert/assert_018/assert_018_3",
     "assert/assert_019/assert_019_2",
     "assert/assert_029/assert_029_2",
-    "assertion/d4_3_15ii04/d4_3_15ii04i",
-    "assertion/d4_3_15ii12/d4_3_15ii12i",
-    "assertion/d4_3_15ii14/d4_3_15ii14i",
-    "assertion/d4_3_15ii15/d4_3_15ii15i",
-    "assertion/d4_3_15ii17/d4_3_15ii17i",
-    "assertion/d4_3_15ii31/d4_3_15ii31i",
-    "assertion/d4_3_15ii32/d4_3_15ii32i",
     "constraintsOnAttribute/s3_2_3v01/s3_2_3v01i",
     "constraintsOnAttribute/s3_2_3v04/s3_2_3v04i",
     "defaultAttributesApply/s3_4_2_4ii06/s3_4_2_4ii06i",
     "defaultAttributesApply/s3_4_2_4v01/s3_4_2_4v01i",
     "defaultAttributesApply/s3_4_2_4v03/s3_4_2_4v03i",
     "defaultAttributesApply/s3_4_2_4v13/s3_4_2_4v13i",
-    "explicitTimezone/d4_3_16ii04/d4_3_16ii04i",
-    "explicitTimezone/d4_3_16ii07/d4_3_16ii07i",
     "openContent/s3_4_1v01/s3_4_1v01i",
     "openContent/s3_4_1v02/s3_4_1v02i",
     "openContent/s3_4_1v04/s3_4_1v04i",
