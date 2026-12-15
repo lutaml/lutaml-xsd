@@ -97,6 +97,59 @@ module Lutaml
           end
         end
 
+        # XSD 1.1 §3.13.3 conditional type assignment: the FIRST
+        # xs:alternative whose condition holds REPLACES the declared
+        # type for assessment (its own complex/simple type governs the
+        # content model and the type checks). The condition is the test
+        # XPath evaluated against the instance element — a boolean
+        # result answers directly, a node-set by non-emptiness. An
+        # alternative with no test is the fallback (always taken).
+        # Only NAMED alternative types resolve — inline bodies are not
+        # mapped by the 0.12 model (lutaml/lutaml#1620).
+        #
+        # @param xml_element [XmlElement]
+        # @param schema_def [Object]
+        # @param repository [SchemaDefinitionResolver, nil]
+        # @return [Object, nil] the selected alternative type, or nil
+        def cta_selected_type(xml_element, schema_def, repository)
+          return nil unless repository
+          return nil unless
+            schema_def.is_a?(Lutaml::Xml::Schema::Xsd::Element)
+
+          alternatives = Array(schema_def.alternative)
+          return nil if alternatives.empty?
+
+          alternatives.each do |alternative|
+            next unless cta_condition_holds?(alternative, xml_element)
+
+            type = repository.resolve_named_type(
+              alternative.type.to_s.split(":").last,
+              repository.target_namespace_for(schema_def),
+            )
+            return type if type
+          end
+          nil
+        end
+
+        # @return [Boolean]
+        def cta_condition_holds?(alternative, xml_element)
+          test = alternative.test.to_s
+          return true if test.empty?
+
+          mox = xml_element.moxml_element
+          return false unless mox
+
+          begin
+            result = mox.xpath(test)
+          rescue StandardError
+            return false
+          end
+          return result if result.is_a?(TrueClass) ||
+            result.is_a?(FalseClass)
+
+          Array(result).any?
+        end
+
         # Get the category of this validation rule
         #
         # Categories are used to group rules and execute them in phases:

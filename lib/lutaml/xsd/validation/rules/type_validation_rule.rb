@@ -69,12 +69,9 @@ module Lutaml
               type_def = resolve_xsi_type(xsi_type_name(xml_element),
                                           repository)
               unless type_def
-                # xsi:type may name a built-in — resolve_named_type only
-                # sees schema documents (addB028). A builtin override
-                # still owes the §3.3.4 derivation against the declared
-                # type: anyType derives from nothing else, so overriding
-                # an anySimpleType declaration with xs:anyType is
-                # invalid (stZ056).
+                # xsi:type may name a built-in — resolve_named_type only sees
+                # schema documents (addB028). A builtin override still owes
+                # §3.3.4 derivation (stZ056: anyType derives from nothing else).
                 return if builtin_override_reference(xml_element) &&
                   builtin_override_handled?(xml_element, schema_element,
                                             collector, repository)
@@ -123,6 +120,10 @@ module Lutaml
                 )
                 return
               end
+            elsif schema_element.is_a?(Lutaml::Xml::Schema::Xsd::Element)
+              # XSD 1.1 §3.13.3: matching xs:alternative's type replaces declared.
+              cta = cta_selected_type(xml_element, schema_element, repository)
+              type_def = cta if cta
             end
             if type_def.nil?
               # A type-less declaration is xs:anyType; its fixed value
