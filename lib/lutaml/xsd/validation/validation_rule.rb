@@ -101,11 +101,10 @@ module Lutaml
         # xs:alternative whose condition holds REPLACES the declared
         # type for assessment (its own complex/simple type governs the
         # content model and the type checks). The condition is the test
-        # XPath evaluated against the instance element — a boolean
-        # result answers directly, a node-set by non-emptiness. An
-        # alternative with no test is the fallback (always taken).
-        # Only NAMED alternative types resolve — inline bodies are not
-        # mapped by the 0.12 model (lutaml/lutaml#1620).
+        # XPath evaluated against the instance element in the CTA data
+        # model. An alternative's type may be a named type reference, a
+        # builtin reference (xs:error, xs:date, ...), or an inline
+        # complex/simple type definition.
         #
         # @param xml_element [XmlElement]
         # @param schema_def [Object]
@@ -120,34 +119,31 @@ module Lutaml
           return nil if alternatives.empty?
 
           alternatives.each do |alternative|
-            next unless cta_condition_holds?(alternative, xml_element)
-
-            type = repository.resolve_named_type(
-              alternative.type.to_s.split(":").last,
-              repository.target_namespace_for(schema_def),
+            evaluator = CtaConditionEvaluator.new(
+              alternative, xml_element, schema_def, repository
             )
-            return type if type
+            next unless evaluator.holds?
+
+            return cta_alternative_type(alternative, schema_def, repository,
+                                        evaluator)
           end
           nil
         end
 
-        # @return [Boolean]
-        def cta_condition_holds?(alternative, xml_element)
-          test = alternative.test.to_s
-          return true if test.empty?
+        # @return [Object, nil]
+        def cta_alternative_type(alternative, schema_def, repository,
+                                 evaluator)
+          reference = alternative.type.to_s.strip
+          if reference.match?(/\S/)
+            builtin = evaluator.builtin_type_reference(reference)
+            return builtin if builtin
 
-          mox = xml_element.moxml_element
-          return false unless mox
-
-          begin
-            result = mox.xpath(test)
-          rescue StandardError
-            return false
+            return repository.resolve_named_type(
+              reference.split(":").last,
+              repository.target_namespace_for(schema_def),
+            )
           end
-          return result if result.is_a?(TrueClass) ||
-            result.is_a?(FalseClass)
-
-          Array(result).any?
+          alternative.complex_type || alternative.simple_type
         end
 
         # Get the category of this validation rule
@@ -540,8 +536,10 @@ module Lutaml
               Array(container.choice) +
               Array(container.group)
           when Lutaml::Xsd::All, Lutaml::Xml::Schema::Xsd::All
-            # XSD 1.1 xs:all holds bare elements and wildcards.
-            Array(container.element) + Array(container.any)
+            # XSD 1.1 xs:all holds bare elements, wildcards, and group
+            # refs (all-groups).
+            Array(container.element) + Array(container.any) +
+              Array(container.group)
           else
             []
           end

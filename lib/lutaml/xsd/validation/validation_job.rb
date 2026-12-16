@@ -53,6 +53,19 @@ module Lutaml
         # nillable check misses nillable spellings, all004.v02).
         ENGINE_NILLABLE_MARKER = /is not nillable but carries xsi:nil/
 
+        # The engine's CTA rejection when its XPath evaluation selects
+        # the xs:error fallback — arbitrable against the Ruby CTA
+        # selection, which has the document base URI the engine lacks
+        # (cta0021).
+        ENGINE_CTA_ERROR_MARKER =
+          /conditional type assignment selected xs:error/
+
+        # The engine's generic assertion-facet failure — arbitrable
+        # when the declaration carries no assertion anywhere in its
+        # type chain (the phantom assertion on fixed-valued union
+        # elements, stE069 / leptris-ruby#713).
+        ENGINE_ASSERTION_FACET_MARKER = /assertion facet failed/
+
         # Container classes and their member accessors, for the
         # contains-all? walk (both model families).
         ALL_WALK_MEMBER_KINDS = {
@@ -95,12 +108,15 @@ module Lutaml
         #   read from — when given, xsi:schemaLocation /
         #   xsi:noNamespaceSchemaLocation hints that resolve layer over
         #   the package repository; without it hints are ignored
+        # @param document_base_uri [String, nil] the instance document's
+        #   base URI (used by base-uri() in CTA conditions)
         #
         # @raise [ArgumentError] if required parameters are missing
         def initialize(xml_content:, repository:, rule_registry:, config:,
-                       instance_base: nil)
+                       instance_base: nil, document_base_uri: nil)
           @xml_content = XmlEncoding.decode(xml_content)
           @instance_base = instance_base
+          @document_base_uri = document_base_uri
           # Instance-hinted schemas (xsi:schemaLocation) layer over the
           # package when the caller provides the instance's directory —
           # relative hints never resolve against the working directory.
@@ -247,6 +263,88 @@ module Lutaml
           arbitrate_engine_lexical_findings
           arbitrate_engine_content_findings
           arbitrate_engine_nillable_findings
+          arbitrate_engine_cta_findings
+          arbitrate_engine_assertion_facet_findings
+        end
+
+        # The engine's generic assertion-facet rejection drops when the
+        # element's declaration has no assertion facet anywhere in its
+        # type chain — a phantom assertion (stE069).
+        #
+        # @return [void]
+        def arbitrate_engine_assertion_facet_findings
+          return unless @document
+
+          resolver = SchemaDefinitionResolver.new(@repository)
+          resolver.schema_version = @config&.schema_version
+          @result_collector.errors.reject! do |error|
+            next false unless error.code == EngineContext::ENGINE_CODE
+            next false unless error.message.match?(
+              ENGINE_ASSERTION_FACET_MARKER,
+            )
+
+            name = error.message.match(ENGINE_ELEMENT_NAME)&.[](1)
+            next false unless name
+
+            elements = document_elements_named(name)
+            next false if elements.empty?
+
+            elements.all? do |element|
+              declarations = resolver.declarations_named(
+                element.name, element.namespace_uri
+              )
+              next false if declarations.empty?
+
+              declarations.all? do |declaration|
+                resolver.assertions_for_declaration(declaration).empty?
+              end
+            end
+          end
+        end
+
+        # The engine's xs:error CTA selection drops when the Ruby CTA
+        # evaluation (which sees the document base URI) selects a real
+        # type on every element the finding names.
+        #
+        # @return [void]
+        def arbitrate_engine_cta_findings
+          return unless @document
+
+          rule = content_rule
+          return unless rule
+
+          resolver = SchemaDefinitionResolver.new(@repository)
+          resolver.schema_version = @config&.schema_version
+          @result_collector.errors.reject! do |error|
+            next false unless error.code == EngineContext::ENGINE_CODE
+            next false unless error.message.match?(ENGINE_CTA_ERROR_MARKER)
+
+            name = error.message.match(ENGINE_ELEMENT_NAME)&.[](1)
+            next false unless name
+
+            elements = document_elements_named(name)
+            next false if elements.empty?
+
+            elements.all? do |element|
+              declaration = resolver.resolve(element.name,
+                                             element.namespace_uri)
+              next false unless
+                declaration.is_a?(Lutaml::Xml::Schema::Xsd::Element)
+
+              selected = rule.cta_selected_type(
+                element, declaration, resolver
+              )
+              selected && !cta_error_type?(selected)
+            end
+          end
+        end
+
+        # @return [Boolean]
+        def cta_error_type?(type)
+          type.is_a?(String) &&
+            ValueSpace::BUILTIN_PREFIXES.include?(
+              type.split(":").first,
+            ) && type.split(":").last == "error"
         end
 
         # The engine's content-model rejections on newly-assessed
@@ -727,7 +825,9 @@ module Lutaml
         #
         # @return [void]
         def parse_xml
-          @navigator = XmlNavigator.new(@xml_content)
+          @navigator = XmlNavigator.new(
+            @xml_content, base_uri: @document_base_uri
+          )
           @document = @navigator.document
           @rule_engine = RuleEngine.new(@rule_registry, @result_collector,
                                         @config&.schema_version)

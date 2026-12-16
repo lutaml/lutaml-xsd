@@ -56,6 +56,13 @@ module Lutaml
                                             initialize_empty: true
           attribute :attribute_group, :attribute_group, collection: true,
                                                         initialize_empty: true
+
+          # XSD 1.1 §3.3.2: a local element declaration may carry
+          # targetNamespace; the upstream model does not map the
+          # attribute yet (unlike Attribute's).
+          xml do
+            map_attribute :targetNamespace, to: :target_namespace
+          end
         end
         UninitializedGuard.guard(Element, :target_namespace, :complex_content,
                                  :simple_content, :sequence, :choice, :all,
@@ -71,6 +78,43 @@ module Lutaml
             map_attribute :maxOccurs, to: :max_occurs
           end
         end
+
+        # XSD 1.1 §3.13.2: xs:alternative may carry an inline type
+        # definition instead of a type reference; the upstream model
+        # does not map those children.
+        class Alternative < Base
+          attribute :complex_type, :complex_type
+          attribute :simple_type, :simple_type
+
+          xml do
+            map_element :complexType, to: :complex_type
+            map_element :simpleType, to: :simple_type
+          end
+        end
+        UninitializedGuard.guard(Alternative, :complex_type, :simple_type)
+
+        # XSD 1.1 §3.13.2: schema documents may set a default XPath
+        # namespace for conditional-type-assignment tests.
+        class Schema < Base
+          attribute :xpath_default_namespace, :string
+
+          xml do
+            map_attribute :xpathDefaultNamespace,
+                          to: :xpath_default_namespace
+          end
+        end
+        UninitializedGuard.guard(Schema, :xpath_default_namespace)
+
+        # XSD 1.1 §3.2.4: inheritable attributes flow to descendant
+        # elements; the upstream model does not map the flag.
+        class Attribute < Base
+          attribute :inheritable, :string
+
+          xml do
+            map_attribute :inheritable, to: :inheritable
+          end
+        end
+        UninitializedGuard.guard(Attribute, :inheritable)
       end
     end
   end

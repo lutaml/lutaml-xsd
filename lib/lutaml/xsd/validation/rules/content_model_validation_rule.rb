@@ -44,6 +44,13 @@ module Lutaml
             Lutaml::Xml::Schema::Xsd::Group,
           ].freeze
 
+          # The {content type} of a complex type reduced to the parts
+          # open content depends on: {variety} and {open content}.
+          ContentTypeInfo = Struct.new(:variety, :open)
+          EMPTY_CONTENT_TYPE = ContentTypeInfo.new(:empty, nil).freeze
+          SIMPLE_CONTENT_TYPE = ContentTypeInfo.new(:simple, nil).freeze
+          ANY_TYPE_CONTENT = ContentTypeInfo.new(:mixed, nil).freeze
+
           # Rule category
           #
           # @return [Symbol] :structure
@@ -154,47 +161,198 @@ module Lutaml
                                        open_content: open_content)
           end
 
-          # The type's effective openContent wildcard (XSD 1.1
-          # §3.9.3): its own declaration, else the nearest base's
-          # through the derivation chain. A `mode="none"` declaration
-          # returns its wildcard (the matcher adds nothing for the
-          # none mode), so the explicit close stops the base's from
-          # flowing — nil means no open content anywhere in the chain.
+          # The type's effective {open content} (XSD 1.1 §3.4.2.3.3):
+          # the explicit <openContent> child of the type or its
+          # extension/restriction body, else the owning schema
+          # document's <defaultOpenContent> (subject to appliesToEmpty
+          # on an empty content type). A derived type's own wildcard
+          # unions with the base type's open content carried through an
+          # extension; `mode="none"` closes the slot.
           #
-          # @return [Lutaml::Xml::Schema::Xsd::OpenContent, nil]
+          # @return [EffectiveOpenContent, nil]
           def effective_open_content(xml_element, schema_def, repository)
             return nil unless repository
 
-            xsi = xsi_attribute(xml_element, "type")
-            type = if xsi&.value.to_s.match?(/\S/)
-                     local = xsi.value.to_s.split(":").last
-                     repository.resolve_named_type(
-                       local, repository.target_namespace_for(schema_def)
-                     )
-                   elsif schema_def.is_a?(Lutaml::Xml::Schema::Xsd::Element)
-                     resolve_type(schema_def, repository)
-                   else
-                     schema_def
-                   end
-            inherited_open_content(type, repository, 0)
+            type = open_content_type_for(xml_element, schema_def,
+                                         repository)
+            return nil unless
+              type.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+
+            content_type_info(type, repository, 0).open
           end
 
-          # @return [Lutaml::Xml::Schema::Xsd::OpenContent, nil]
-          def inherited_open_content(type, repository, depth)
-            return nil if depth > 8 || type.nil?
-            return nil unless type.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
-
-            return type.open_content if type.open_content
-
-            content = type.complex_content || type.simple_content
-            part = content &&
-              (Array(content.extension).first ||
-               Array(content.restriction).first)
-            base = part &&
-              repository.resolve_named_type(
-                part.base.to_s.split(":").last,
+          # The complex type that governs the element's assessment
+          # (xsi:type override, CTA alternative, or declared type).
+          #
+          # @return [Lutaml::Xml::Schema::Xsd::ComplexType, nil]
+          def open_content_type_for(xml_element, schema_def, repository)
+            xsi = xsi_attribute(xml_element, "type")
+            if xsi&.value.to_s.match?(/\S/)
+              local = xsi.value.to_s.split(":").last
+              return repository.resolve_named_type(
+                local, repository.target_namespace_for(schema_def)
               )
-            inherited_open_content(base, repository, depth + 1)
+            end
+            if schema_def.is_a?(Lutaml::Xml::Schema::Xsd::Element)
+              cta = xml_element &&
+                cta_selected_type(xml_element, schema_def, repository)
+              return cta if cta
+
+              return resolve_type(schema_def, repository)
+            end
+            schema_def
+          end
+
+          # The {content type} of a complex type reduced to {variety}
+          # and {open content}: XSD 1.1 §3.4.2.3.3 mapping rules
+          # clauses 1-6.
+          #
+          # @return [ContentTypeInfo]
+          def content_type_info(type, repository, depth = 0)
+            return EMPTY_CONTENT_TYPE if depth > 12
+            return EMPTY_CONTENT_TYPE unless
+              type.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+            return SIMPLE_CONTENT_TYPE if type.simple_content
+
+            content = type.complex_content
+            extension = content && Array(content.extension).first
+            part = extension ||
+              (content && Array(content.restriction).first)
+            mixed = mixed_complex_type?(type)
+            explicit_empty = explicit_particles_empty?(type, part, content)
+            effective_empty = explicit_empty && !mixed
+
+            variety = if effective_empty
+                        :empty
+                      else
+                        mixed ? :mixed : :element_only
+                      end
+            open = nil
+            if extension
+              base = base_content_type_info(part, type, repository, depth)
+              base_variety = base ? base.variety : :empty
+              unless %i[simple empty].include?(base_variety)
+                variety = base_variety if effective_empty
+                open = base.open
+              end
+            end
+
+            open = apply_wildcard_element(type, part, content, variety,
+                                          open, repository)
+            ContentTypeInfo.new(variety, open)
+          end
+
+          # Clauses 5-6: pick the wildcard element (explicit
+          # <openContent>, else an applicable schema default) and
+          # union its wildcard with the explicit content type's open
+          # content.
+          #
+          # @return [EffectiveOpenContent, nil]
+          def apply_wildcard_element(type, part, content, variety, open,
+                                     repository)
+            oc = content ? part&.open_content : type.open_content
+            if oc.nil?
+              doc = default_open_content_for(type, repository)
+              if doc && (variety != :empty || applies_to_empty?(doc))
+                oc = doc
+              end
+            end
+            return open if oc.nil? || oc.mode.to_s == "none"
+
+            wildcard = oc.any
+            return open unless wildcard
+
+            mode = oc.mode.to_s
+            mode = "interleave" if mode.empty?
+            inherited = open ? open.wildcards : []
+            EffectiveOpenContent.new(mode, [wildcard] + inherited)
+          end
+
+          # Clause 5.2: the defaultOpenContent of the type's own
+          # <schema> ancestor, if any.
+          #
+          # @return [Lutaml::Xml::Schema::Xsd::DefaultOpenContent, nil]
+          def default_open_content_for(type, repository)
+            schema = repository.owner_schema_for(type)
+            return nil unless
+              schema.is_a?(Lutaml::Xml::Schema::Xsd::Schema)
+
+            schema.default_open_content
+          end
+
+          # @return [Boolean]
+          def applies_to_empty?(default_open_content)
+            value = default_open_content.applies_to_empty
+            value == true || value.to_s.match?(/\A(true|1)\z/)
+          end
+
+          # Clause 2: the type's own explicit content is empty when
+          # [children] lack a particle group, or the group is an empty
+          # sequence/all, an empty optional choice, or a maxOccurs="0"
+          # particle.
+          #
+          # @return [Boolean]
+          def explicit_particles_empty?(type, part, content)
+            container = content ? part : type
+            return true unless container
+
+            particles = COMPLEX_PARTICLE_KINDS.flat_map do |kind|
+              Array(container.public_send(kind))
+            end
+            return true if particles.empty?
+            return true if particles.any? do |particle|
+              particle.max_occurs.to_s.strip == "0"
+            end
+
+            particle = particles.find do |candidate|
+              candidate.is_a?(Lutaml::Xml::Schema::Xsd::Sequence) ||
+                candidate.is_a?(Lutaml::Xml::Schema::Xsd::All) ||
+                candidate.is_a?(Lutaml::Xml::Schema::Xsd::Choice)
+            end
+            case particle
+            when Lutaml::Xml::Schema::Xsd::Sequence,
+                 Lutaml::Xml::Schema::Xsd::All
+              particle_children(particle).empty?
+            when Lutaml::Xml::Schema::Xsd::Choice
+              particle.min_occurs.to_s.strip == "0" &&
+                particle_children(particle).empty?
+            else
+              false
+            end
+          end
+
+          # @return [Array]
+          def particle_children(particle)
+            kinds = if particle.is_a?(Lutaml::Xml::Schema::Xsd::All)
+                      %i[element any group]
+                    else
+                      %i[element any sequence choice group]
+                    end
+            kinds.flat_map { |kind| Array(particle.public_send(kind)) }
+          end
+
+          # Clause 4.2: the base type's content-type information used
+          # by an extension's mapping.
+          #
+          # @return [ContentTypeInfo, nil]
+          def base_content_type_info(part, type, repository, depth)
+            reference = part&.base.to_s
+            return nil unless reference.match?(/\S/)
+
+            local = reference.split(":").last
+            return nil if local.to_s.empty?
+
+            base = repository.resolve_base_type(reference, type)
+            if base.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+              return content_type_info(base, repository, depth + 1)
+            end
+            return SIMPLE_CONTENT_TYPE if base
+
+            if repository.builtin_any_type?(reference)
+              ANY_TYPE_CONTENT
+            else
+              SIMPLE_CONTENT_TYPE
+            end
           end
 
           private
@@ -392,11 +550,11 @@ module Lutaml
 
           # @return [Boolean]
           def mixed_complex_type?(type)
-            cc_mixed = type.complex_content&.mixed.to_s
+            cc_mixed = type.complex_content&.mixed.to_s.strip
             return true if cc_mixed.match?(/\A(true|1)\z/)
             return false if cc_mixed.match?(/\A(false|0)\z/)
 
-            type.mixed.to_s.match?(/\A(true|1)\z/)
+            type.mixed.to_s.strip.match?(/\A(true|1)\z/)
           end
 
           # An openContent-only type (no declared particles): every
@@ -405,13 +563,14 @@ module Lutaml
           # @return [void]
           def validate_open_content_only(xml_element, open_content, collector,
                                          repository)
-            wildcard = open_content.any
-            return unless wildcard
+            wildcards = open_content.wildcards
+            return if wildcards.empty?
 
             Array(xml_element.children).each do |child|
               next if child.is_a?(Moxml::Text)
-              next if wildcard_permits?(wildcard, xml_element, child,
-                                        repository)
+              next if wildcards.any? do |wildcard|
+                wildcard_permits?(wildcard, xml_element, child, repository)
+              end
 
               report_error(
                 collector,
@@ -430,7 +589,7 @@ module Lutaml
           #
           # @return [Boolean]
           def empty_content_type?(type)
-            return false if type.mixed.to_s.match?(/\A(true|1)\z/)
+            return false if type.mixed.to_s.strip.match?(/\A(true|1)\z/)
 
             COMPLEX_PARTICLE_KINDS.each do |kind|
               return false if Array(type.public_send(kind)).any?
@@ -509,11 +668,8 @@ module Lutaml
               extension = Array(content.extension).first
               restriction = Array(content.restriction).first
               if extension
-                base_local = extension.base.to_s.split(":").last
-                base_type = base_local &&
-                  repository&.resolve_named_type(
-                    base_local, repository&.target_namespace_for(type)
-                  )
+                base_type = repository&.resolve_base_type(extension.base,
+                                                          type)
                 base_particles = type_particles(base_type, repository, seen)
                 ext_particles = COMPLEX_PARTICLE_KINDS.flat_map do |kind|
                   Array(extension.public_send(kind)).compact
@@ -991,8 +1147,10 @@ module Lutaml
                 Array(content_model.choice) +
                 Array(content_model.group)
             when Lutaml::Xsd::All, Lutaml::Xml::Schema::Xsd::All
-              # XSD 1.1 xs:all carries bare elements and wildcards.
-              Array(content_model.element) + Array(content_model.any)
+              # XSD 1.1 xs:all carries bare elements, wildcards, and
+              # group refs (all-groups).
+              Array(content_model.element) + Array(content_model.any) +
+                Array(content_model.group)
             else
               []
             end

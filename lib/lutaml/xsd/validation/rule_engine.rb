@@ -322,11 +322,26 @@ module Lutaml
           return false unless declaration
 
           model = resolver.content_model_for(declaration)
-          return false unless model
+          wildcards = model ? collect_wildcards(model, resolver) : []
+          # The effective open content (own, inherited, or the schema
+          # defaultOpenContent) is a wildcard too — its skip mode
+          # suppresses the claimed child's subtree (open047.v3).
+          open = content_rule&.effective_open_content(parent, declaration,
+                                                      resolver)
+          wildcards += open.wildcards if open
+          return false if wildcards.empty?
 
-          collect_wildcards(model, resolver).any? do |wildcard|
+          wildcards.any? do |wildcard|
             wildcard_process_mode(wildcard) == "skip" &&
               wildcard_permits?(wildcard, parent, child, resolver)
+          end
+        end
+
+        # The content rule instance, for its effective-open-content
+        # query on wildcard-claimed children.
+        def content_rule
+          @content_rule ||= @registry.all_rules(enabled_only: false).find do |rule|
+            rule.is_a?(Rules::ContentModelValidationRule)
           end
         end
 

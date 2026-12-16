@@ -223,6 +223,7 @@ module Lutaml
                                         xml_element = nil, seen = nil)
             attributes = []
             seen ||= {}.compare_by_identity
+            return attributes if schema_def.is_a?(String)
 
             # For elements, get attributes from type — an xsi:type
             # override replaces the declared type.
@@ -259,6 +260,18 @@ module Lutaml
               end
             end
 
+            # The schema document's defaultAttributes group applies to
+            # every complex type declared in it unless the type sets
+            # defaultAttributesApply="false" (XSD 1.1 §3.4.2.4).
+            if schema_def.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+              default_group =
+                repository&.default_attribute_group_for(schema_def)
+              if default_group
+                attributes.concat(expand_attribute_group(default_group,
+                                                         repository))
+              end
+            end
+
             # Handle complex content
             if schema_def.complex_content
               attributes.concat(
@@ -273,7 +286,7 @@ module Lutaml
               # §3.4.2).
               if part
                 attributes.concat(
-                  inherited_attributes(part, repository, seen),
+                  inherited_attributes(part, repository, seen, schema_def),
                 )
               end
             end
@@ -289,7 +302,7 @@ module Lutaml
                 Array(schema_def.simple_content.restriction).first
               if part
                 attributes.concat(
-                  inherited_attributes(part, repository, seen),
+                  inherited_attributes(part, repository, seen, schema_def),
                 )
               end
             end
@@ -334,11 +347,11 @@ module Lutaml
           # to the original definition.
           #
           # @return [Array<Lutaml::Xml::Schema::Xsd::Attribute>]
-          def inherited_attributes(part, repository, seen)
+          def inherited_attributes(part, repository, seen, owner_type = nil)
             local = part.base.to_s.split(":").last
             return [] if local.to_s.empty?
 
-            base = repository&.resolve_named_type(local)
+            base = repository&.resolve_base_type(part.base, owner_type)
             return [] unless base.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
 
             collect_schema_attributes(base, repository, nil, seen)
@@ -765,6 +778,9 @@ module Lutaml
                                       collector, repository: nil)
             violation = attribute_type_violation(xml_attr.value, schema_attr,
                                                  repository, 0)
+            violation ||= unbound_qname_prefix_violation(
+              xml_element, xml_attr.value, schema_attr
+            )
             return unless violation
 
             report_error(
@@ -777,6 +793,47 @@ module Lutaml
                 violation[:context] || {},
               ),
             )
+          end
+
+          # An xs:QName lexical prefix must be bound in the element's
+          # in-scope namespaces (cta0006.n02: saxon undeclared).
+          #
+          # @return [Hash, nil]
+          def unbound_qname_prefix_violation(xml_element, value, schema_attr)
+            return nil unless qname_typed_attribute?(schema_attr)
+
+            prefix = qname_prefix(value)
+            return nil if prefix.nil? || prefix == "xml"
+
+            namespaces = xml_element.moxml_element.in_scope_namespaces
+            bound = namespaces.any? { |ns| ns.prefix.to_s == prefix }
+            return nil if bound
+
+            {
+              code: "attribute_lexical_violation",
+              message: "has value '#{value}' whose QName prefix " \
+                       "'#{prefix}' is not bound in scope",
+              context: { value: value, prefix: prefix },
+            }
+          end
+
+          def qname_typed_attribute?(schema_attr)
+            return false unless schema_attr.simple_type.nil?
+
+            type_name = schema_attr.type.to_s
+            return false unless builtin_type_name?(type_name)
+
+            %w[QName NOTATION].include?(type_name.split(":").last)
+          end
+
+          def qname_prefix(value)
+            text = value.to_s.strip
+            return nil unless text.include?(":")
+
+            prefix, local = text.split(":", 2)
+            return nil if local.to_s.empty?
+
+            prefix
           end
 
           # @return [Hash, nil] nil when the value is valid or the type
@@ -1445,6 +1502,17 @@ module Lutaml
               collect_group_wildcards(group, repository, own, 0)
             end
 
+            if schema_def.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+              default_group =
+                repository&.default_attribute_group_for(schema_def)
+              if default_group
+                Array(default_group.any_attribute).each do |wildcard|
+                  own << wildcard
+                end
+                collect_group_wildcards(default_group, repository, own, 0)
+              end
+            end
+
             CONTENT_KINDS.each do |content_kind|
               content = schema_def.public_send(content_kind)
               next unless content
@@ -1520,7 +1588,7 @@ module Lutaml
                 local = part.base.to_s.split(":").last
                 next if local.to_s.empty?
 
-                base = repository&.resolve_named_type(local)
+                base = repository&.resolve_base_type(part.base, schema_def)
                 return base if base.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
               end
             end

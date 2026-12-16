@@ -1,9 +1,9 @@
 {
   "provenance": {
-    "generated": "2026-12-15",
-    "git": "97b9775"
+    "generated": "2026-12-16",
+    "git": "124f1d9"
   },
-  "passed": 4669,
+  "passed": 4670,
   "total": 4696,
   "failures": [
     "DataTypes_w3c/dateTime011_2008/dateTime011_2008.i",
@@ -31,8 +31,7 @@
     "Regex_w3c/reT51/reT51.v",
     "Regex_w3c/reT63/reT63.i",
     "Regex_w3c/reT84/reT84.i",
-    "Regex_w3c/reU6/reU6.i",
-    "SimpleType_w3c/stE069/stE069.v"
+    "Regex_w3c/reU6/reU6.i"
   ],
   "excluded": []
 }

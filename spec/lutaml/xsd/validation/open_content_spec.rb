@@ -157,7 +157,32 @@ RSpec.describe "type-level openContent" do
     expect(result.valid?).to be(true)
   end
 
-  it "closes inherited open content with mode none" do
+  it "suppresses defaultOpenContent with mode none" do
+    xsd = <<~XSD
+      <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                 xmlns:o="http://open.com/">
+        <xs:defaultOpenContent mode="suffix">
+          <xs:any namespace="http://open.com/" processContents="lax"/>
+        </xs:defaultOpenContent>
+        <xs:element name="doc">
+          <xs:complexType>
+            <xs:openContent mode="none"/>
+            <xs:sequence>
+              <xs:element name="a"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:schema>
+    XSD
+
+    result = validator_for(xsd).validate(
+      '<doc xmlns:o="http://open.com/"><a/><o:extra/></doc>',
+    )
+
+    expect(result.valid?).to be(false)
+  end
+
+  it "keeps base open content when an extension declares mode none" do
     xsd = <<~XSD
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
                  xmlns:o="http://open.com/">
@@ -171,9 +196,9 @@ RSpec.describe "type-level openContent" do
         </xs:complexType>
         <xs:element name="doc">
           <xs:complexType>
-            <xs:openContent mode="none"/>
             <xs:complexContent>
               <xs:extension base="B">
+                <xs:openContent mode="none"/>
                 <xs:sequence>
                   <xs:element name="d" minOccurs="0"/>
                 </xs:sequence>
@@ -188,6 +213,6 @@ RSpec.describe "type-level openContent" do
       '<doc xmlns:o="http://open.com/"><a/><d/><o:extra/></doc>',
     )
 
-    expect(result.valid?).to be(false)
+    expect(result.valid?).to be(true)
   end
 end
