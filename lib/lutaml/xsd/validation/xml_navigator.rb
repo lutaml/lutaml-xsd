@@ -24,16 +24,17 @@ module Lutaml
       #   doc = navigator.document
       #   elements = doc.all_elements
       class XmlNavigator
-        attr_reader :moxml_document, :current_path
+        attr_reader :moxml_document, :current_path, :base_uri
 
         # Initialize a new XmlNavigator
         #
         # @param xml_content [String] The XML content to parse
         # @param adapter [Symbol] The Moxml adapter to use (defaults to Moxml default)
+        # @param base_uri [String, nil] the document's base URI (for base-uri())
         #
         # @raise [ArgumentError] if xml_content is nil or empty
         # @raise [Moxml::ParseError] if XML parsing fails
-        def initialize(xml_content, adapter: nil)
+        def initialize(xml_content, adapter: nil, base_uri: nil)
           raise ArgumentError, "XML content cannot be nil" if xml_content.nil?
 
           if xml_content.empty?
@@ -43,6 +44,7 @@ module Lutaml
 
           @moxml_document = parse_xml(xml_content, adapter)
           @current_path = []
+          @base_uri = base_uri
         end
 
         # Get the XML document

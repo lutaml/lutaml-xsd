@@ -279,6 +279,8 @@ module Lutaml
             rule_registry: Validation::RuleRegistry.default(config),
             config: config,
             instance_base: File.dirname(test_case.instance_path),
+            document_base_uri:
+              "file://#{File.expand_path(test_case.instance_path)}",
           )
           job.execute.valid?
         end

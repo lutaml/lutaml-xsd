@@ -81,8 +81,8 @@ module Lutaml
         #
         # @return [Integer] the accepting exit state
         def weave_open_content(entry, exit_state)
-          wildcard = @open_content&.any
-          return exit_state unless wildcard
+          wildcards = @open_content ? @open_content.wildcards : []
+          return exit_state if wildcards.empty?
 
           mode = @open_content.mode.to_s
           if mode == "none"
@@ -92,7 +92,7 @@ module Lutaml
           if mode == "suffix"
             wc_entry = next_state
             wc_exit = next_state
-            @transitions[wc_entry] << [:wildcard, wildcard, wc_exit]
+            @transitions[wc_entry] << [:wildcard, wildcards, wc_exit]
             @epsilons[wc_exit] << wc_entry
             @epsilons[exit_state] << wc_entry
             # Zero or more: an instance with no wildcard element still
@@ -104,7 +104,7 @@ module Lutaml
           compiled_states = (@transitions.keys + @epsilons.keys +
                             [entry, exit_state]).uniq
           compiled_states.each do |state|
-            @transitions[state] << [:wildcard, wildcard, state]
+            @transitions[state] << [:wildcard, wildcards, state]
           end
           exit_state
         end
@@ -202,19 +202,11 @@ module Lutaml
           return nil unless parse_max_occurs(particle.max_occurs, 1) == 1
 
           members = @container_particles.call(particle)
-          # A member that cannot repeat past one in XSD 1.0 semantics
-          # stays bounded — but a GROUP whose declaration is itself an
-          # xs:all expands to a nested all (XSD 1.1 §3.9.6 permits
-          # all-group inside all): flatten such members so the exact
-          # matcher sees leaf particles only (All/all007).
-          flattened = members.flat_map do |m|
-            if m.is_a?(Lutaml::Xml::Schema::Xsd::Group) ||
-                m.is_a?(Lutaml::Xsd::Group)
-              @group_particles.call(m)
-            else
-              m
-            end
-          end
+          # A GROUP whose declaration is itself an xs:all expands to a
+          # nested all (XSD 1.1 §3.9.6 permits all-group inside all):
+          # flatten such members so the exact matcher sees leaf
+          # particles only (All/all007).
+          flattened = flatten_all_members(members)
           return nil if flattened.any? do |m|
             m.is_a?(Lutaml::Xml::Schema::Xsd::Group) ||
               m.is_a?(Lutaml::Xsd::Group)
@@ -314,7 +306,13 @@ module Lutaml
                   when :element
                     @element_match.call(child, particle)
                   when :wildcard
-                    @wildcard_match.call(child, particle)
+                    if particle.is_a?(Array)
+                      particle.any? do |wildcard|
+                        @wildcard_match.call(child, wildcard)
+                      end
+                    else
+                      @wildcard_match.call(child, particle)
+                    end
                   end
           per_particle[child] = value
         end
@@ -419,8 +417,30 @@ module Lutaml
         # wildcard with maxOccurs=unbounded is the absorbing slot —
         # wild073's skip-any takes every element the named particles
         # did not) loop on their post-consumption states.
+        def flatten_all_members(members, depth = 0)
+          return [] if depth > 8
+
+          members.flat_map do |member|
+            if member.is_a?(Lutaml::Xml::Schema::Xsd::Group) ||
+                member.is_a?(Lutaml::Xsd::Group)
+              containers = @group_particles.call(member)
+              containers.flat_map do |container|
+                if container.is_a?(Lutaml::Xsd::All) ||
+                    container.is_a?(Lutaml::Xml::Schema::Xsd::All)
+                  flatten_all_members(@container_particles.call(container),
+                                      depth + 1)
+                else
+                  [container]
+                end
+              end
+            else
+              [member]
+            end
+          end
+        end
+
         def compile_all(particle)
-          members = @container_particles.call(particle)
+          members = flatten_all_members(@container_particles.call(particle))
           if members.size > MAX_ALL_MEMBERS
             entry, exit_state = compile_choice_particles(members)
             @epsilons[exit_state] << entry

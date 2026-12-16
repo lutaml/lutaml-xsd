@@ -61,6 +61,7 @@ module Lutaml
           if config.feature_enabled?(:validate_content_models)
             registry.register(Rules::ContentModelValidationRule.new)
           end
+          registry.register(Rules::AssertionValidationRule.new)
           if config.feature_enabled?(:validate_identity_constraints)
             registry.register(Rules::IdentityConstraintsRule.new)
             registry.register(Rules::IdUniquenessRule.new)

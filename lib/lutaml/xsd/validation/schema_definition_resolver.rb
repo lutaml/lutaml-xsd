@@ -87,6 +87,12 @@ module Lutaml
           @named_types = {}
           @attributes = Hash.new { |hash, key| hash[key] = [] }
           @attribute_groups = {}
+          # The Schema document each complex type declaration belongs
+          # to: schema-level defaults (defaultOpenContent,
+          # defaultAttributes) apply only to types declared in the
+          # document that carries them (XSD 1.1 §3.4.2.3.3 clause 5 —
+          # the "<schema> ancestor").
+          @owner_schemas = {}.compare_by_identity
           @redefined_originals = {}
           # Parsed xs:redefine target documents: their named types back
           # the redefined bodies (schT3: b-ct/b-st live in the target,
@@ -103,6 +109,12 @@ module Lutaml
           # redefined enumeration). The facet walk never recurses into
           # named bases, so the body's base reference terminates here.
           @redefined_simple_bodies = {}
+          # Redefine COMPLEX-type bodies: the body is the effective
+          # type for every reference to the name (§4.2.2); its
+          # self-referencing base names the ORIGINAL target declaration
+          # (the self-base hook) — originals are identity-keyed.
+          @redefined_complex_bodies = {}
+          @redefined_complex_originals = {}.compare_by_identity
           # Redefine GROUP bodies: the body is the effective definition
           # for every reference to the name (§4.2.2 — same principle as
           # the simple-type bodies; mgO006/034: the body's choice(e1)
@@ -212,6 +224,102 @@ module Lutaml
           @schemas ||= @repository.all_schemas.values
         end
 
+        # The Schema document a type or element declaration belongs to.
+        #
+        # @param declaration [Object]
+        # @return [Lutaml::Xml::Schema::Xsd::Schema, nil]
+        def owner_schema_for(declaration)
+          @owner_schemas[declaration]
+        end
+
+        # The base URI of a schema document as a file URI, for
+        # static-base-uri() in CTA conditions.
+        #
+        # @param schema [Lutaml::Xml::Schema::Xsd::Schema, nil]
+        # @return [String, nil]
+        def source_uri_for(schema)
+          return nil unless schema
+
+          path = @repository.source_path_for(schema)
+          return nil if path.to_s.empty?
+
+          "file://#{File.expand_path(path)}"
+        rescue StandardError
+          nil
+        end
+
+        # The assertion facets (xs:assert on complex types or their
+        # content parts, xs:assertion on simple type restrictions) that
+        # constrain the declaration's effective type, including base
+        # chains.
+        #
+        # @param declaration [Lutaml::Xml::Schema::Xsd::Element]
+        # @return [Array<Object>]
+        def assertions_for_declaration(declaration)
+          return [] unless
+            declaration.is_a?(Lutaml::Xml::Schema::Xsd::Element)
+
+          result = []
+          collect_assertions(
+            declaration_type(declaration),
+            result,
+            {}.compare_by_identity,
+            0,
+          )
+          result
+        end
+
+        # The attribute group named by the owning schema's
+        # defaultAttributes QName (resolved through the schema
+        # document's xmlns bindings), when the type's
+        # defaultAttributesApply is not false (XSD 1.1 §3.4.2.4).
+        #
+        # @param complex_type [Lutaml::Xml::Schema::Xsd::ComplexType]
+        # @return [Lutaml::Xml::Schema::Xsd::AttributeGroup, nil]
+        def default_attribute_group_for(complex_type)
+          return nil unless
+            complex_type.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+
+          apply = complex_type.default_attributes_apply
+          return nil if apply == false || apply.to_s == "false"
+
+          schema = @owner_schemas[complex_type]
+          return nil unless
+            schema.is_a?(Lutaml::Xml::Schema::Xsd::Schema)
+
+          qname = schema.default_attributes.to_s.strip
+          return nil if qname.empty?
+
+          resolve_default_attribute_group(qname, schema)
+        end
+
+        # The QName named by the defaultAttributes attribute resolves
+        # against the schema document's own xmlns bindings (an
+        # unprefixed name takes the default namespace).
+        #
+        # @return [Lutaml::Xml::Schema::Xsd::AttributeGroup, nil]
+        def resolve_default_attribute_group(qname, schema)
+          if qname.include?(":")
+            prefix, local = qname.split(":", 2)
+          else
+            prefix = nil
+            local = qname
+          end
+          local = local.to_s
+          return nil if local.empty?
+
+          group = @attribute_groups[local]
+          return nil unless group
+
+          declarations = schema.xmlns_declarations
+          return group unless declarations.is_a?(Hash)
+
+          wanted = declarations[prefix].to_s
+          return nil unless @namespaces[group].to_s == wanted
+
+          group
+        end
+
         # The namespace a conforming instance element carries for this
         # declaration: the owner schema's target namespace for qualified
         # forms, none for unqualified ones. Global declarations are
@@ -243,6 +351,25 @@ module Lutaml
             namespace_matches?(namespace, namespace_uri)
           end
           exact&.first
+        end
+
+        # All element declarations indexed under the name (every
+        # candidate, including version-conditioned siblings), in the
+        # instance element's namespace when the index has a match.
+        #
+        # @param name [String] local element name
+        # @param namespace_uri [String, nil] instance element namespace
+        # @return [Array<Lutaml::Xml::Schema::Xsd::Element>]
+        def declarations_named(name, namespace_uri)
+          return [] if name.nil?
+
+          candidates = @elements[name] || []
+          exact = candidates.select do |_element, namespace, _kind|
+            namespace_matches?(namespace, namespace_uri)
+          end
+          return exact.map(&:first) unless exact.empty?
+
+          namespace_uri.to_s.empty? ? candidates.map(&:first) : []
         end
 
         # Whether the type reference names xs:anyType.
@@ -469,6 +596,27 @@ module Lutaml
                              target_namespace_for(schema_element))
         end
 
+        # Resolve a derivation base reference. A redefine body's own
+        # self-reference names the ORIGINAL target declaration (the
+        # XSD 1.1 §4.2.2 self-base hook) rather than the body again.
+        #
+        # @param reference [String] the base attribute value
+        # @param owner_type [Object, nil] the type whose derivation
+        #   carries the reference
+        # @return [Object, nil]
+        def resolve_base_type(reference, owner_type = nil)
+          local = reference.to_s.split(":").last
+          return nil if local.nil? || local.empty?
+
+          if owner_type &&
+              @redefined_complex_bodies[local].equal?(owner_type) &&
+              @redefined_complex_originals.key?(owner_type)
+            return @redefined_complex_originals[owner_type]
+          end
+
+          resolve_named_type(local, target_namespace_for(owner_type))
+        end
+
         # Named complex or simple type by local name, preferring a
         # candidate declared in owner_ns.
         #
@@ -482,6 +630,10 @@ module Lutaml
           # A redefine SIMPLE-type body is the effective type for every
           # reference to the name.
           body = @redefined_simple_bodies[local_name]
+          return body if body
+
+          # A redefine COMPLEX-type body is equally the effective type.
+          body = @redefined_complex_bodies[local_name]
           return body if body
 
           list = named_type_candidates(local_name)
@@ -1011,6 +1163,144 @@ module Lutaml
         end
 
         private
+
+        # The effective type model of an element declaration: inline
+        # complex/simple type, else the named type reference.
+        #
+        # @return [Object, nil]
+        def declaration_type(declaration)
+          return declaration.complex_type if declaration.complex_type
+          return declaration.simple_type if declaration.simple_type
+
+          reference = declaration.type.to_s
+          return nil if reference.empty?
+
+          resolve_named_type(
+            reference.split(":").last,
+            target_namespace_for(declaration),
+          )
+        end
+
+        # Collect the assertion facets of a type and its derivation
+        # chain.
+        #
+        # @return [void]
+        def collect_assertions(type, result, seen, depth)
+          return if type.nil? || depth > 8 || seen.key?(type)
+          return if type.is_a?(String)
+
+          seen[type] = true
+          case type
+          when Lutaml::Xml::Schema::Xsd::ComplexType
+            collect_complex_assertions(type, result, seen, depth)
+          when Lutaml::Xml::Schema::Xsd::SimpleType
+            collect_simple_type_assertions(type, result, seen, depth)
+          when Lutaml::Xml::Schema::Xsd::RestrictionSimpleType
+            result.concat(Array(type.assertion))
+            collect_simple_assertion_base(type, result, seen, depth)
+          when Lutaml::Xml::Schema::Xsd::ExtensionSimpleContent,
+               Lutaml::Xml::Schema::Xsd::RestrictionSimpleContent,
+               Lutaml::Xml::Schema::Xsd::ExtensionComplexContent,
+               Lutaml::Xml::Schema::Xsd::RestrictionComplexContent
+            result.concat(Array(type.assert))
+            collect_part_base(type.base, nil, result, seen, depth)
+          end
+        end
+
+        # @return [void]
+        def collect_simple_type_assertions(type, result, seen, depth)
+          collect_assertions(type.restriction, result, seen, depth + 1)
+          collect_list_assertions(type.list, result, seen, depth) if type.list
+          if type.union
+            collect_union_assertions(type.union, result, seen, depth)
+          end
+        end
+
+        # @return [void]
+        def collect_list_assertions(list, result, seen, depth)
+          collect_assertions(list.simple_type, result, seen, depth + 1)
+          collect_assertions(
+            resolve_assertion_reference(list.item_type), result, seen, depth + 1
+          )
+        end
+
+        # @return [void]
+        def collect_union_assertions(union, result, seen, depth)
+          collect_assertions(union.simple_type, result, seen, depth + 1)
+          union.member_types.to_s.split(/\s+/).each do |reference|
+            collect_assertions(
+              resolve_assertion_reference(reference), result, seen, depth + 1
+            )
+          end
+        end
+
+        # @return [Object, nil]
+        def resolve_assertion_reference(reference)
+          text = reference.to_s.strip
+          return nil if text.empty?
+
+          resolve_named_type(text.split(":").last)
+        end
+
+        # @return [void]
+        def collect_complex_assertions(type, result, seen, depth)
+          result.concat(Array(type.assert))
+          Array(type.attribute).each do |attr|
+            collect_attribute_assertions(attr, result, seen, depth)
+          end
+          content = type.complex_content || type.simple_content
+          return unless content
+
+          parts = Array(content.extension) + Array(content.restriction)
+          parts.each do |part|
+            result.concat(Array(part.assert))
+            Array(part.attribute).each do |attr|
+              collect_attribute_assertions(attr, result, seen, depth)
+            end
+            collect_part_base(part.base, type, result, seen, depth)
+          end
+        end
+
+        # @return [void]
+        def collect_attribute_assertions(attr, result, seen, depth)
+          return unless attr
+
+          reference = attr.ref.to_s
+          if attr.name.to_s.empty? && reference.match?(/\S/)
+            global = resolve_attribute(reference.split(":").last, nil)
+            return unless global && !global.equal?(attr)
+
+            attr = global
+          end
+          if attr.simple_type
+            collect_assertions(attr.simple_type, result, seen, depth + 1)
+          elsif attr.type.to_s.match?(/\S/)
+            collect_assertions(
+              resolve_named_type(attr.type.to_s.split(":").last),
+              result, seen, depth + 1
+            )
+          end
+        end
+
+        # @return [void]
+        def collect_simple_assertion_base(type, result, seen, depth)
+          reference = type.base.to_s
+          return unless reference.match?(/\S/)
+
+          base = resolve_base_type(reference, nil) ||
+            resolve_named_type(reference.split(":").last)
+          collect_assertions(base, result, seen, depth + 1)
+        end
+
+        # @return [void]
+        def collect_part_base(reference, owner, result, seen, depth)
+          reference = reference.to_s
+          return unless reference.match?(/\S/)
+
+          base = owner && resolve_base_type(reference, owner)
+          base ||= resolve_named_type(reference.split(":").last)
+          collect_assertions(base, result, seen, depth + 1)
+        end
 
         # Depth-first ordered collection of same-named element
         # particles; per-call visited set (identity-keyed), group refs
@@ -1654,6 +1944,7 @@ module Lutaml
             candidate = File.expand_path(red.schema_path.to_s, base)
             target_path = candidate if File.exist?(candidate)
           end
+          target = nil
           if target_path
             begin
               target = Lutaml::Xml::Schema::Xsd.parse(
@@ -1665,11 +1956,20 @@ module Lutaml
               nil
             end
           end
-          # Names the body redefines: served by the body (not
-          # resolvable here), never by the target originals.
+          # Names the body redefines: served by the body, never by the
+          # target originals.
           Array(red.complex_type).each do |body|
             name = body.name.to_s
-            @redefined_body_names << name unless name.empty?
+            next if name.empty?
+
+            @redefined_body_names << name
+            original = target && Array(target.complex_type).find do |ct|
+              ct.name == name
+            end
+            @redefined_complex_bodies[name] = body
+            @redefined_complex_originals[body] = original if original
+            index_type(index, body, namespace, schema)
+            index_local_attributes(body, namespace, schema)
           end
           Array(red.simple_type).each do |body|
             name = body.name.to_s
@@ -1736,23 +2036,29 @@ module Lutaml
         # A local attribute's expected instance namespace: its explicit
         # form wins over the owner schema's attributeFormDefault;
         # qualified forms carry the owner schema's target namespace
-        # (XSD 1.0 §3.2.2).
+        # (XSD 1.0 §3.2.2). An explicit targetNamespace on the local
+        # declaration wins over both (XSD 1.1 §3.2.3 — s3_2_3v01).
         def index_local_attribute(attribute, namespace, schema)
           return unless attribute
           return if attribute.name.nil? || attribute.name.empty?
 
           @namespaces[attribute] = namespace
+          explicit = attribute.target_namespace.to_s
           @expected_attribute_namespaces[attribute] =
-            case attribute.form.to_s
-            when "qualified"
-              namespace.to_s
-            when "unqualified"
-              ""
+            if explicit.match?(/\S/)
+              explicit
             else
-              if schema.attribute_form_default.to_s == "qualified"
+              case attribute.form.to_s
+              when "qualified"
                 namespace.to_s
-              else
+              when "unqualified"
                 ""
+              else
+                if schema.attribute_form_default.to_s == "qualified"
+                  namespace.to_s
+                else
+                  ""
+                end
               end
             end
         end
@@ -1763,6 +2069,7 @@ module Lutaml
           return unless vc_included?(element)
 
           @namespaces[element] = namespace
+          @owner_schemas[element] = schema
           @expected_namespaces[element] =
             effective_element_namespace(element, namespace, kind, schema)
           @block_defaults[element] = schema.block_default
@@ -1795,6 +2102,7 @@ module Lutaml
           return unless complex_type
 
           @namespaces[complex_type] = namespace
+          @owner_schemas[complex_type] = schema
           each_particle_element(complex_type, schema) do |element|
             index_element(index, element, namespace, :inline, schema)
           end

@@ -153,6 +153,7 @@ module Lutaml
             repository: repository_for(kase),
             rule_registry: Validation::RuleRegistry.default(config),
             config: config,
+            document_base_uri: "file://#{File.expand_path(instance_path)}",
           )
           job.execute.valid?
         end

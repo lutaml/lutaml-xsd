@@ -2232,6 +2232,64 @@ alternatives), Wild 2, constraintsOnAttribute 2, and singletons
 (All/all007 #1620, Assert/assert011, TargetNS/targetNamespace ...).
 REMAINDER 27 (1.0): the contested tail + stE069 (leptris-ruby#713).
 
+## The remainder wave (2026-12-16): open content, defaultAttributes, redefine, CTA data model
+
+46 wins, ZERO regressions (1.0 4669 → **4670/4696**, 26 failures;
+1.1 5980 → **6026/6048 = 99.64%**, failures 68 → 22 — the 22 are
+exactly the contested set: Regex_w3c 21 + gMonth_pattern001):
+
+- **XSD 1.1 §3.4.2.3.3 open-content mapping (clauses 1-6)**: full
+  content-type reduction — effective mixed/explicit content, explicit
+  content type (restriction/extension incl. base open content),
+  wildcard element (explicit openContent of the type/part, else the
+  owning schema's defaultOpenContent gated on variety/appliesToEmpty),
+  union of W with inherited open content, default mode interleave, and
+  mode none returning the explicit content type (an extension's base
+  open content survives — open031). Wildcards compile as a list in the
+  matcher; rule_engine's skip-wildcard check includes effective open
+  content.
+- **§3.4.2.4 defaultAttributes**: the schema's defaultAttributes QName
+  resolves through that schema document's xmlns bindings (unprefixed =
+  default namespace) and applies to each complexType in the document
+  unless defaultAttributesApply=false — default attribute uses and
+  wildcard join the attribute rule.
+- **§4.2.2 redefine complex-type bodies**: the redefine body is the
+  effective type; a self-referencing base names the original target
+  declaration (originals kept identity-keyed; resolve_base_type hook).
+- **Local targetNamespace and model gaps**: explicit local element and
+  attribute targetNamespace wins over form/attributeFormDefault;
+  Element targetNamespace, All#group, Alternative inline
+  complexType/simpleType, Schema xpathDefaultNamespace, and Attribute
+  inheritable mapped via xsd_model_extensions.
+- **CTA in the XSD 1.1 §3.13.3 data model** (CtaConditionEvaluator):
+  synthetic attribute-only element node (own + inheritable attributes,
+  the attribute USE's inheritable winning over the declaration's; no
+  parent/children), static namespaces from
+  schema/declaration/alternative, xpathDefaultNamespace (local/schema,
+  ##targetNamespace/##defaultNamespace/URI), and the XPath 2.0 forms
+  the suite uses lowered directly or onto XPath 1.0 (resolve-QName /
+  xs:QName, namespace-uri-from-QName, base-uri/static-base-uri
+  ends-with, default-collation, node-name, instance of
+  element/attribute/integer, empty/collection/position/last, word
+  operators, idiv, cast-as numeric/boolean). Builtin alternative types
+  (xs:error, xs:date, ...) and inline alternative complex/simple types
+  resolve; document_base_uri plumbs to XmlNavigator#base_uri; the
+  engine's base-uri-blind xs:error CTA finding arbitrates against Ruby
+  CTA selection (cta0021).
+- **Assertion facets**: QName attribute values check their prefix is
+  bound in scope (cta0006.n02); engine `assertion facet failed` phantom
+  findings drop only when no assertion exists anywhere in the
+  declaration's type chain (list itemType/union memberTypes/attribute
+  types walked — stE069); an assertion calling an unavailable
+  external-document function (doc/document/collection) fails
+  (assert011).
+- **All/all007**: nested xs:all group members flatten recursively for
+  the exact-all matcher.
+
+REMAINDER 22 (1.1): Regex_w3c 21 + gMonth_pattern001 contested — no
+actionable failures left. REMAINDER 26 (1.0): the contested tail only
+(stE069 fixed).
+
 
 
 

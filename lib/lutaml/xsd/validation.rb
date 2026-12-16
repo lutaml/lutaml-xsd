@@ -5,6 +5,11 @@ module Lutaml
     module Validation
       autoload :ContentModelMatcher,
                "lutaml/xsd/validation/content_model_matcher"
+      autoload :CtaConditionEvaluator,
+               "lutaml/xsd/validation/cta_condition"
+      autoload :EffectiveOpenContent,
+               "lutaml/xsd/validation/effective_open_content"
+      autoload :EngineContext, "lutaml/xsd/validation/engine_context"
       autoload :EngineBacked, "lutaml/xsd/validation/engine_backed"
       autoload :HintedSchemaRepository,
                "lutaml/xsd/validation/hinted_schema_repository"
@@ -20,6 +25,11 @@ module Lutaml
       autoload :VersionInclusion, "lutaml/xsd/validation/version_inclusion"
       autoload :WildcardScope, "lutaml/xsd/validation/wildcard_scope"
       autoload :XmlBuiltins, "lutaml/xsd/validation/xml_builtins"
+
+      module Rules
+        autoload :AssertionValidationRule,
+                 "lutaml/xsd/validation/rules/assertion_validation_rule"
+      end
     end
 
     autoload :XmlEncoding, "lutaml/xsd/xml_encoding"
