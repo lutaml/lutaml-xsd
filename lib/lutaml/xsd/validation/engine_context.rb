@@ -127,7 +127,8 @@ module Lutaml
 
           def set_element_names(context, paths)
             paths.flat_map do |path|
-              inspect_schema(context, File.read(path))[:element_names]
+              source = Lutaml::Xsd::XmlEncoding.decode(File.read(path))
+              inspect_schema(context, source)[:element_names]
             rescue StandardError
               []
             end

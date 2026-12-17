@@ -190,9 +190,9 @@ module Lutaml
             return false unless
               schema_element.is_a?(Lutaml::Xml::Schema::Xsd::Element)
 
-            xsi = xsi_attribute(xml_element, "type")
-            if xsi&.value.to_s.match?(/\S/)
-              return builtin_any_type?(xsi.value.to_s)
+            xsi = XsiType.reference(xml_element)
+            if xsi
+              return XsiType.builtin_reference(xml_element) == "xs:anyType"
             end
 
             return true if builtin_any_type?(schema_element.type.to_s)
@@ -223,7 +223,8 @@ module Lutaml
                                         xml_element = nil, seen = nil)
             attributes = []
             seen ||= {}.compare_by_identity
-            return attributes if schema_def.is_a?(String)
+            return attributes if schema_def.is_a?(String) ||
+              schema_def.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType)
 
             # For elements, get attributes from type — an xsi:type
             # override replaces the declared type.
@@ -364,10 +365,7 @@ module Lutaml
           def xsi_override_type(_schema_element, repository, xml_element)
             return nil unless xml_element
 
-            xsi = xsi_attribute(xml_element, "type")
-            return nil unless xsi&.value.to_s.match?(/\S/)
-
-            repository&.resolve_named_type(xsi.value.to_s.split(":").last)
+            XsiType.resolve(xml_element, repository)
           end
 
           # Resolve type from element
@@ -848,12 +846,16 @@ module Lutaml
             return nil unless schema_attr.type.to_s.match?(/\S/)
 
             type_name = schema_attr.type.to_s
-            if builtin_type_name?(type_name)
-              if type_name.split(":").last == "NOTATION"
-                return direct_notation_violation(type_name, value)
+            builtin = repository&.expanded_builtin_reference(
+              type_name, schema_attr
+            )
+            builtin ||= type_name if builtin_type_name?(type_name)
+            if builtin
+              if builtin.split(":").last == "NOTATION"
+                return direct_notation_violation(builtin, value)
               end
 
-              return builtin_violation(type_name, value)
+              return builtin_violation(builtin, value)
             end
 
             named = repository&.resolve_named_type(type_name.split(":").last)
@@ -1250,7 +1252,8 @@ module Lutaml
 
               if admitted
                 report_wildcard_finding(xml_element, xml_attr, collector,
-                                        strict_undeclared, repository)
+                                        strict_undeclared, repository,
+                                        wildcards: wildcards)
                 next
               end
 
@@ -1418,7 +1421,8 @@ module Lutaml
           #
           # @return [void]
           def report_wildcard_finding(xml_element, xml_attr, collector,
-                                      strict_undeclared, repository)
+                                      strict_undeclared, repository,
+                                      wildcards: [])
             if strict_undeclared
               report_error(
                 collector,
@@ -1431,11 +1435,31 @@ module Lutaml
               )
             end
 
+            return if skip_governed_wildcard_attribute?(
+              xml_attr, xml_element, wildcards, repository
+            )
+
             found = wildcard_declaration(xml_attr, repository)
             return unless found
 
             validate_attribute_value(xml_element, xml_attr, found,
                                      collector, repository: repository)
+          end
+
+          # @return [Boolean]
+          def skip_governed_wildcard_attribute?(xml_attr, xml_element,
+                                                wildcards, repository)
+            admitting = wildcards.flat_map do |group|
+              next [] unless group.all? do |wildcard|
+                wildcard_permits_attribute?(wildcard, xml_element, xml_attr,
+                                            repository)
+              end
+
+              group
+            end
+            !admitting.empty? && admitting.all? do |wildcard|
+              wildcard_process_mode(wildcard) == "skip"
+            end
           end
 
           # Whether the loaded lutaml-model parses xs:anyAttribute on
@@ -1463,6 +1487,8 @@ module Lutaml
           def collect_any_attribute(schema_def, repository = nil,
                                     xml_element = nil, seen = nil)
             seen ||= {}.compare_by_identity
+            return [] if schema_def.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType)
+
             if schema_def.is_a?(Lutaml::Xml::Schema::Xsd::Element)
               override = xsi_override_type(schema_def, repository,
                                            xml_element)

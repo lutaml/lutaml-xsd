@@ -115,6 +115,38 @@ module Lutaml
           end
         end
         UninitializedGuard.guard(Attribute, :inheritable)
+
+        # XSD 1.1 §4.2: assertions can be conditionally included via
+        # the vc: attributes (vc001/vc024); the upstream model does not
+        # map them on xs:assert.
+        class Assert < Base
+          include VcConditionalAttributes
+
+          xml do
+            map_vc_attributes
+          end
+        end
+      end
+    end
+  end
+end
+
+module Lutaml
+  module Xml
+    module Schema
+      module Xsd
+        # Decode BOM-encoded schema documents and expand internal DTD
+        # entities for every parse (including nested include/import
+        # documents loaded by the model layer).
+        module ParsePreprocessing
+          def parse(xsd, **)
+            super(Lutaml::Xsd::XmlEncoding.decode(xsd), **)
+          end
+        end
+
+        class << self
+          prepend ParsePreprocessing
+        end
       end
     end
   end

@@ -25,6 +25,7 @@ module Lutaml
       autoload :VersionInclusion, "lutaml/xsd/validation/version_inclusion"
       autoload :WildcardScope, "lutaml/xsd/validation/wildcard_scope"
       autoload :XmlBuiltins, "lutaml/xsd/validation/xml_builtins"
+      autoload :XsiType, "lutaml/xsd/validation/xsi_type"
 
       module Rules
         autoload :AssertionValidationRule,
