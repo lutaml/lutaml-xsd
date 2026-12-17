@@ -8,8 +8,11 @@ Saxonica and others).
 `rake conformance:w3c:setup` clones it at a pinned commit into
 `vendor/xsdtests/` (gitignored — the suite is ~230MB and is not part of
 this repository). `rake conformance:w3c` then runs the production
-validation pipeline over the suite's 4,696 instance tests and reports
-the pass rate.
+validation pipeline over the full runnable official suite — all eight
+contributors, 26,271 instance tests under `W3C_SCHEMA_VERSION=1.1`
+(24,987 under the default 1.0 reading: test groups whose `version`
+tokens target 1.1 only are not applicable) — and reports the pass
+rate.
 
 ## License
 

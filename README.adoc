@@ -356,27 +356,31 @@ The pipeline passes 42/42 checks of its conformance corpus
 
 === W3C XML Schema Test Suite conformance
 
-The implementation is measured against the official
+The implementation is measured against the full official
 https://github.com/w3c/xsdtests[W3C XML Schema Test Suite] at a pinned
-commit:
+commit — all eight contributors (Microsoft, Saxonica, IBM, NIST, Sun,
+W3C WG, Boeing, Oracle):
 
-* **4669/4696 = 99.43%** under the XSD 1.0 expectation (the
-  version-conditional harness round)
-* Denominator: 4755 instance tests in the suite; 4696 are runnable (59
-  schema-less testGroups are excluded) and every one of them is measured
-* The XSD 1.1 reading additionally measures the saxon 1.1 feature
-  categories and IBM's testSets: **5561/6048** over the combined
-  enumeration (`W3C_SCHEMA_VERSION=1.1 rake conformance:w3c:run`,
-  baseline `baseline/w3c_ledger_11.json`)
-- The 27 remaining measured failures are **contested readings**: cases
+* **26248/26271 = 99.91%** under the XSD 1.1 expectation
+  (`W3C_SCHEMA_VERSION=1.1 rake conformance:w3c:run`, baseline
+  `baseline/w3c_ledger_11.json`)
+* **24960/24987 = 99.89%** under the XSD 1.0 expectation (test groups
+  whose suite `version` tokens target 1.1 only are not applicable to
+  the 1.0 reading; baseline `baseline/w3c_ledger.json`)
+* The 23 remaining 1.1 failures are **contested readings**: 22 cases
   where the suite metadata itself records a dispute (contradictory
-  `<expected>` entries — including 16 version-split cases where 1.0 and
-  1.1 disagree —, `status="queried"` flags, bugzilla references). This
-  implementation takes the XSD 1.0 Recommendation reading and
-  **intentionally does not implement** the alternative readings — these
-  are a deliberate scope decision, not outstanding debt. Flipping any
-  contested case requires an explicit decision naming the case and the
-  reading to switch to.
+  `<expected>` entries — including the version-split cases —,
+  `status="queried"` flags, bugzilla references) plus
+  `sg-abstract-upa2/e1bis.xml`, whose testSet entry points at the same
+  `e1.xml` instance as the adjacent case with the opposite expected
+  verdict (a suite-metadata copy bug). The 27 remaining 1.0 failures
+  are those contested cases plus the four version-split cases
+  (`dateTime011_2008`, `double018_1956`, `float018_1917`,
+  `particlesZ001`). This implementation takes the normative readings
+  and **intentionally does not implement** the contradictory
+  alternatives — these are a deliberate scope decision, not outstanding
+  debt. Flipping any contested case requires an explicit decision
+  naming the case and the reading to switch to.
 
 Methodology: the Ruby rule pipeline produces the verdicts, with tier-1
 engine findings layered additively on top; the full measure shards
