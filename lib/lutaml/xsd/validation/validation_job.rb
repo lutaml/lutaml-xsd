@@ -333,6 +333,9 @@ module Lutaml
         # @return [void]
         def arbitrate_engine_entity_findings
           return unless @document
+          # A document with a DOCTYPE internal subset has a DTD to
+          # check unparsed-entity names against; the finding stands.
+          return if @xml_content.include?("<!DOCTYPE")
 
           resolver = SchemaDefinitionResolver.new(@repository)
           resolver.schema_version = @config&.schema_version
