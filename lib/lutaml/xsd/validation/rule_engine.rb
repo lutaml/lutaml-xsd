@@ -76,9 +76,7 @@ module Lutaml
             # addB188: the root's attributes must be checked against t
             # even though no global declaration names the element).
             if schema_def.nil?
-              override_type = resolver.resolve_named_type(
-                xsi_type_local(xml_element).to_s,
-              )
+              override_type = XsiType.resolve(xml_element, resolver)
               schema_def = override_type if override_type
             end
             if parent

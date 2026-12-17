@@ -65,9 +65,8 @@ module Lutaml
             return if xsi_nil_handled?(xml_element, schema_element, collector)
 
             type_def = resolve_element_type(schema_element, repository)
-            if xsi_type_name(xml_element)
-              type_def = resolve_xsi_type(xsi_type_name(xml_element),
-                                          repository)
+            if XsiType.reference(xml_element)
+              type_def = XsiType.resolve(xml_element, repository)
               unless type_def
                 # xsi:type may name a built-in — resolve_named_type only sees
                 # schema documents (addB028). A builtin override still owes
@@ -339,17 +338,16 @@ module Lutaml
                 direct ||= member_derivation_kind(override_type,
                                                   declared_local,
                                                   repository)
-                direct ||= derivation_chain_kinds(override_type,
-                                                  declared_local,
-                                                  repository).first
-                Array(direct)
+                chain = derivation_chain_kinds(override_type, declared_local,
+                                               repository)
+                (Array(direct) + chain).uniq
               end
             return false if kinds.empty?
 
             tokens = effective_block_tokens(schema_element, repository)
             declared = repository&.resolve_named_type(declared_local)
             if declared.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
-              tokens += declared.block.to_s.split(ValueSpace::XSD_WHITESPACE_RUN)
+              tokens += effective_block_tokens(declared, repository)
             end
             return false if tokens.empty?
             return false unless tokens.include?("#all") ||
@@ -541,21 +539,7 @@ module Lutaml
           # @param xml_element [XmlElement]
           # @return [String, nil]
           def xsi_type_name(xml_element)
-            attr = xsi_attribute(xml_element, "type")
-            return nil unless attr&.value.to_s.match?(/\S/)
-
-            attr.value.to_s.split(":").last
-          end
-
-          # Resolve an xsi:type local name to a named type definition.
-          #
-          # @param local_name [String]
-          # @param repository [SchemaDefinitionResolver, nil]
-          # @return [Object, nil]
-          def resolve_xsi_type(local_name, repository)
-            return nil unless repository
-
-            repository.resolve_named_type(local_name)
+            XsiType.local_name(xml_element)
           end
 
           # The xsi:type reference in full (`xsd:boolean`), when it names
@@ -564,14 +548,7 @@ module Lutaml
           # @param xml_element [XmlElement]
           # @return [String, nil]
           def builtin_override_reference(xml_element)
-            reference = xsi_attribute(xml_element, "type")&.value.to_s
-            parts = reference.split(":")
-            return nil unless parts.size == 2
-
-            prefix, local = parts
-            return nil unless %w[xs xsd].include?(prefix)
-
-            "#{prefix}:#{local}"
+            XsiType.builtin_reference(xml_element)
           end
 
           # XSD 1.0 §3.3.4 clause 2.2: a builtin override owes valid
@@ -708,6 +685,10 @@ module Lutaml
           # @param schema_element [Object]
           # @return [String]
           def declared_local_name(schema_element)
+            return "" unless
+              schema_element.is_a?(Lutaml::Xml::Schema::Xsd::Element) ||
+                schema_element.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+
             schema_element.type.to_s.split(":").last.to_s
           end
 
@@ -715,11 +696,15 @@ module Lutaml
           #
           # @param schema_element [Lutaml::Xsd::Element, Lutaml::Xsd::ComplexType] Schema element
           # @return [Lutaml::Xsd::SimpleType, Lutaml::Xsd::ComplexType, nil]
-          def resolve_element_type(schema_element, repository = nil)
-            # An override-dispatched ComplexType IS the type
-            # (addB188's assessed root).
+          def resolve_element_type(schema_element, repository = nil,
+                                   depth = 0)
+            return nil if depth > 8
+
+            # An override-dispatched type IS the type (addB188's
+            # assessed root; sun ST_name's simple-type override).
             return schema_element if
-              schema_element.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+              schema_element.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType) ||
+                schema_element.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType)
 
             # Check for inline type definition
             return schema_element.simple_type if
@@ -734,6 +719,16 @@ module Lutaml
               return resolved if resolved
 
               return schema_element.type
+            end
+
+            # An untyped substitution-group member inherits the head's
+            # type definition (XSD 1.0 §3.3.2).
+            if repository &&
+                schema_element.substitution_group.to_s.match?(/\S/)
+              head = repository.substitution_head_for(schema_element)
+              if head && !head.equal?(schema_element)
+                return resolve_element_type(head, repository, depth + 1)
+              end
             end
 
             nil
@@ -774,6 +769,18 @@ module Lutaml
 
             fixed = declared.fixed.to_s
             return if fixed.empty?
+
+            if xml_element.children.any?
+              report_error(
+                collector,
+                code: "fixed_content_element_children",
+                message: "Element '#{xml_element.name}' has a fixed value " \
+                         "and must not have element children",
+                location: xml_element.xpath,
+                context: { element: xml_element.name, fixed: fixed },
+              )
+              return
+            end
             return if value.to_s.empty?
 
             # A union's whitespace semantics live on its MEMBERS — the
@@ -998,9 +1005,9 @@ module Lutaml
           # @param collector [ResultCollector] Result collector
           # @return [void]
           def validate_restriction(value, restriction, xml_element, collector,
-                                   repository: nil)
+                                   repository: nil, skip_base: false)
             # Validate base type first
-            if restriction.base
+            if restriction.base && !skip_base
               validate_base_type(value, restriction.base, xml_element,
                                  collector)
             end
@@ -1575,33 +1582,63 @@ module Lutaml
           # @param collector [ResultCollector] Result collector
           # @return [void]
           def validate_simple_content(xml_element, simple_content, collector,
-                                      repository: nil, declared: nil)
+                                      repository: nil, declared: nil,
+                                      depth: 0)
+            return if depth > 10
+
             # Simple content means element has text content and attributes
             # Validate the text content as a simple type
             if simple_content.extension
-              # The extension's TEXT still validates against the
-              # extension's base type — the extension itself only adds
-              # attributes (addB114: '62' violates base A's enumeration
-              # and range through E-A's simpleContent extension).
-              raw_base = simple_content.extension.base.to_s
-              base_local = raw_base.split(":").last
-              base_type = repository&.resolve_named_type(base_local)
-              if base_type.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType)
-                validate_simple_type_content(xml_element, base_type,
-                                             collector,
-                                             repository: repository,
-                                             declared: declared)
-              elsif builtin_base?(raw_base)
-                validate_builtin_type(xml_element, raw_base, collector,
-                                      declared: declared,
-                                      repository: repository)
-              end
+              validate_simple_content_base(
+                xml_element, simple_content.extension.base, collector,
+                repository: repository, declared: declared, depth: depth
+              )
             elsif simple_content.restriction
               # Restriction constrains a simple type
               value = xml_element.text_content
               validate_restriction(value, simple_content.restriction,
                                    xml_element, collector,
-                                   repository: repository)
+                                   repository: repository, skip_base: true)
+              validate_simple_content_base(
+                xml_element, simple_content.restriction.base, collector,
+                repository: repository, declared: declared, depth: depth
+              )
+            end
+          end
+
+          # Validate the simple type behind a simpleContent base
+          # reference: builtin lexical space, named simple type, or a
+          # complex type's own simpleContent chain (simpleContent
+          # restriction/extension may derive from another complex type).
+          #
+          # @return [void]
+          def validate_simple_content_base(xml_element, reference, collector,
+                                           repository:, declared:, depth:)
+            raw_base = reference.to_s
+            return if raw_base.empty?
+
+            if builtin_base?(raw_base)
+              validate_builtin_type(xml_element, raw_base, collector,
+                                    declared: declared,
+                                    repository: repository)
+              return
+            end
+
+            base_type = repository&.resolve_named_type(
+              raw_base.split(":").last,
+            )
+            case base_type
+            when Lutaml::Xml::Schema::Xsd::SimpleType
+              validate_simple_type_content(xml_element, base_type, collector,
+                                           repository: repository,
+                                           declared: declared)
+            when Lutaml::Xml::Schema::Xsd::ComplexType
+              if base_type.simple_content
+                validate_simple_content(xml_element, base_type.simple_content,
+                                        collector, repository: repository,
+                                                   declared: declared,
+                                                   depth: depth + 1)
+              end
             end
           end
 

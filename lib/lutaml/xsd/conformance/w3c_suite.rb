@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "json"
 require "moxml"
 require_relative "runner"
 
@@ -115,16 +116,13 @@ module Lutaml
                                         "(#{args.drop(1).join(' ')})"
         end
 
-        # Contributor directories measured per reading. The 1.0 ledger
-        # stays on the Microsoft contribution (byte-stable with the
-        # committed baseline). The 1.1 reading adds the saxon 1.1
-        # feature categories (CTA/assert/override/openContent/VC) and
-        # IBM's testSets. The remaining contributors (nist/sun/wg/
-        # boeing/oracle) carry the rest of the official suite (~26k
-        # cases) — activating them is a separate, owner-gated expansion.
+        # Contributor directories measured per reading: the full
+        # official suite (ms + saxon + ibm + nist + sun + wg + boeing
+        # + oracle) — 26,271 instance cases.
+        ALL_CONTRIBUTORS = %w[ms saxon ibm nist sun wg boeing oracle].freeze
         VERSION_CONTRIBUTORS = {
-          DEFAULT_VERSION => %w[ms],
-          "1.1" => %w[ms saxon ibm],
+          DEFAULT_VERSION => ALL_CONTRIBUTORS,
+          "1.1" => ALL_CONTRIBUTORS,
         }.freeze
 
         def meta_paths
@@ -135,26 +133,100 @@ module Lutaml
         # @return [Array<Case>] instance tests with a definite
         #   expectation, for the given schema-version reading
         def cases(version = DEFAULT_VERSION)
-          allowed = VERSION_CONTRIBUTORS.fetch(version, %w[ms])
+          manifest = manifest_cases(version)
+          return manifest if manifest
+
+          enumerate_cases(version)
+        end
+
+        # Writes the enumerated cases for a version to a JSON manifest
+        # so sharded measure workers avoid re-parsing the suite
+        # metadata (the NIST testSet alone is 34 MB).
+        #
+        # @param version [String]
+        # @param path [String]
+        # @param cases_list [Array<Case>, nil] pre-enumerated cases
+        # @return [String] the manifest path
+        def write_cases_manifest(version, path, cases_list = nil)
+          payload = {
+            "version" => version,
+            "cases" => (cases_list || cases(version)).map do |test_case|
+              {
+                "name" => test_case.name,
+                "schema_paths" => test_case.schema_paths,
+                "instance_path" => test_case.instance_path,
+                "expected" => test_case.expected,
+                "contributor" => test_case.contributor,
+                "expected_versions" => test_case.expected_versions,
+              }
+            end,
+          }
+          File.write(path, JSON.generate(payload))
+          path
+        end
+
+        # @param version [String]
+        # @return [Array<Case>, nil]
+        def manifest_cases(version)
+          path = ENV.fetch("W3C_CASES_MANIFEST", nil)
+          return nil unless path && File.exist?(path)
+
+          data = JSON.parse(File.read(path))
+          return nil unless data["version"] == version
+
+          data["cases"].map do |raw|
+            Case.new(
+              name: raw["name"],
+              schema_paths: raw["schema_paths"],
+              instance_path: raw["instance_path"],
+              expected: raw["expected"],
+              contributor: raw["contributor"],
+              expected_versions: raw["expected_versions"],
+            )
+          end
+        end
+
+        def enumerate_cases(version)
+          allowed = VERSION_CONTRIBUTORS.fetch(version, ALL_CONTRIBUTORS)
           meta_paths.filter_map do |meta_path|
             dir = File.basename(File.dirname(meta_path)).sub(/Meta$/, "")
             next unless allowed.include?(dir)
 
             contributor = File.basename(meta_path, File.extname(meta_path))
               .sub(/Meta$/, "")
-            parse_test_set(meta_path, contributor)
+            parse_test_set(meta_path, contributor, version)
           end.flatten.sort_by(&:name)
         end
 
-        def parse_test_set(meta_path, contributor)
+        def parse_test_set(meta_path, contributor, reading_version = nil)
           doc = Moxml::Context.new.parse(File.read(meta_path))
           base = File.dirname(meta_path)
+          root_version = doc.root&.attribute("version")&.value
           doc.xpath(SUITE_NS_TEST_GROUP).flat_map do |group|
+            next [] unless group_applicable?(group, reading_version,
+                                             root_version)
+
             group_cases(group, base, contributor)
           end
         rescue StandardError => e
           warn "skipping #{meta_path}: #{e.message}"
           []
+        end
+
+        # The suite's version tokens say which XSD versions a group
+        # applies to (absent = all). The 1.1 reading runs every group;
+        # the 1.0 reading skips groups whose tokens name no 1.0 version.
+        #
+        # @return [Boolean]
+        def group_applicable?(group, reading_version, root_version)
+          return true if reading_version.nil? || reading_version == "1.1"
+
+          declared = group.attribute("version")&.value
+          tokens = (declared.to_s.match?(/\S/) ? declared : root_version)
+          list = tokens.to_s.split(/\s+/).reject(&:empty?)
+          return true if list.empty?
+
+          list.include?(reading_version)
         end
 
         def group_cases(group, base, contributor)

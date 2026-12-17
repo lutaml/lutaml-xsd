@@ -66,6 +66,26 @@ module Lutaml
         # elements, stE069 / leptris-ruby#713).
         ENGINE_ASSERTION_FACET_MARKER = /assertion facet failed/
 
+        # The engine rejects an ENTITY value that names no unparsed
+        # entity declared in a DTD; the schema-aware suite reads the
+        # lexical space alone (s3_3_4v05). Arbitrable for declara-
+        # tions whose type is xs:ENTITY/ENTITIES.
+        ENGINE_ENTITY_MARKER =
+          /does not name a declared unparsed entity/
+
+        # The engine evaluates an xs:assert whose vc: condition excludes
+        # it from the assessment dialect (vc001's vc:minVersion=1.1
+        # assertion under the 1.0 reading; vc024's vc:facetAvailable
+        # assertion facet).
+        ENGINE_ASSERTION_DETAIL =
+          /\Aassertion '([^']+)': (.*)\z/m
+
+        # The engine rejects an xsi:type lexical carrying surrounding
+        # whitespace (the QName whitespace collapse the engine skips);
+        # arbitrable when the Ruby namespace-aware resolution succeeds.
+        ENGINE_XSI_TYPE_PREFIX_MARKER =
+          /xsi:type prefix is not bound in the instance/
+
         # Container classes and their member accessors, for the
         # contains-all? walk (both model families).
         ALL_WALK_MEMBER_KINDS = {
@@ -97,6 +117,13 @@ module Lutaml
           fraction_digits min_scale max_scale min_inclusive
           max_inclusive min_exclusive max_exclusive
         ].freeze
+
+        # The same exclusion for name-family restrictions: enumeration
+        # is a valid-name-set facet the Ruby value space evaluates
+        # exactly (the engine's Unicode tables lag).
+        NAME_FAMILY_EXCLUDED_FACETS = (
+          PATTERN_CHAIN_EXCLUDED_FACETS - [:enumeration]
+        ).freeze
 
         # Initialize a new ValidationJob
         #
@@ -224,13 +251,7 @@ module Lutaml
         #
         # @return [Boolean]
         def overridable_root?(root, resolver)
-          override = root.attributes.find do |attribute|
-            attribute.name == "type" &&
-              attribute.namespace_uri ==
-                "http://www.w3.org/2001/XMLSchema-instance"
-          end
-          local = override && override.value.to_s.split(":").last
-          !local.nil? && resolver.resolve_named_type(local)
+          !XsiType.resolve(root, resolver).nil?
         end
 
         # Validate identity constraints (key/keyref/unique)
@@ -265,6 +286,116 @@ module Lutaml
           arbitrate_engine_nillable_findings
           arbitrate_engine_cta_findings
           arbitrate_engine_assertion_facet_findings
+          arbitrate_engine_xsi_type_findings
+          arbitrate_engine_entity_findings
+          arbitrate_engine_assertion_condition_findings
+        end
+
+        # The engine's assertion findings drop when the assertion's vc:
+        # condition excludes it from the assessment dialect.
+        #
+        # @return [void]
+        def arbitrate_engine_assertion_condition_findings
+          return unless @document
+
+          resolver = SchemaDefinitionResolver.new(@repository)
+          resolver.schema_version = @config&.schema_version
+          @result_collector.errors.reject! do |error|
+            next false unless error.code == EngineContext::ENGINE_CODE
+
+            match = error.message.match(ENGINE_ASSERTION_DETAIL)
+            next false unless match
+
+            name = match[1]
+            test = match[2].strip
+            elements = document_elements_named(name)
+            next false if elements.empty?
+
+            elements.all? do |element|
+              declaration = resolver.resolve(element.name,
+                                             element.namespace_uri)
+              next false unless
+                declaration.is_a?(Lutaml::Xml::Schema::Xsd::Element)
+
+              assertions = resolver.assertions_for_declaration(declaration)
+                .select { |assertion| assertion.test.to_s.strip == test }
+              next false if assertions.empty?
+
+              assertions.all? { |assertion| !resolver.vc_included?(assertion) }
+            end
+          end
+        end
+
+        # The engine's unparsed-entity reference finding drops for
+        # declarations typed xs:ENTITY/xs:ENTITIES (the Ruby layer
+        # enforces the lexical space only, like the suite).
+        #
+        # @return [void]
+        def arbitrate_engine_entity_findings
+          return unless @document
+
+          resolver = SchemaDefinitionResolver.new(@repository)
+          resolver.schema_version = @config&.schema_version
+          @result_collector.errors.reject! do |error|
+            next false unless error.code == EngineContext::ENGINE_CODE
+            next false unless error.message.match?(ENGINE_ENTITY_MARKER)
+
+            name = error.message.match(ENGINE_ELEMENT_NAME)&.[](1)
+            next false unless name
+
+            elements = document_elements_named(name)
+            next false if elements.empty?
+
+            elements.all? do |element|
+              declaration = resolver.resolve(element.name,
+                                             element.namespace_uri)
+              next false unless
+                declaration.is_a?(Lutaml::Xml::Schema::Xsd::Element)
+
+              entity_typed_declaration?(declaration, resolver)
+            end
+          end
+        end
+
+        # @return [Boolean]
+        def entity_typed_declaration?(declaration, resolver)
+          local = declaration.type.to_s.split(":").last
+          return true if %w[ENTITY ENTITIES].include?(local)
+
+          simple = declaration.simple_type
+          return false unless simple
+
+          resolver.builtin_leaf_names(simple)
+            .intersect?(%w[ENTITY ENTITIES])
+        end
+
+        # The engine's xsi:type-prefix rejection drops when the Ruby
+        # namespace-aware QName resolution succeeds for every element
+        # the finding names.
+        #
+        # @return [void]
+        def arbitrate_engine_xsi_type_findings
+          return unless @document
+
+          resolver = SchemaDefinitionResolver.new(@repository)
+          resolver.schema_version = @config&.schema_version
+          @result_collector.errors.reject! do |error|
+            next false unless error.code == EngineContext::ENGINE_CODE
+            next false unless error.message.match?(
+              ENGINE_XSI_TYPE_PREFIX_MARKER,
+            )
+
+            name = error.message.match(ENGINE_ELEMENT_NAME)&.[](1)
+            next false unless name
+
+            elements = document_elements_named(name)
+            next false if elements.empty?
+
+            elements.all? do |element|
+              !XsiType.resolve(element, resolver).nil? ||
+                !XsiType.builtin_reference(element).nil?
+            end
+          end
         end
 
         # The engine's generic assertion-facet rejection drops when the
@@ -390,17 +521,35 @@ module Lutaml
                                              element.namespace_uri)
               model = declaration &&
                 resolver.content_model_for(declaration)
-              content_model_contains_all?(model) &&
-                !model_has_wildcard?(model) &&
-                # An effective openContent wildcard changes the child set
-                # in ways the engine cannot see — its rejection may be
-                # exactly about the wildcard-admitted child
-                # (openContent/s3_4_1ii05).
-                content_rule.effective_open_content(
-                  element, declaration, resolver
-                ).nil?
+              next false unless model
+
+              # An effective openContent wildcard changes the child set
+              # in ways the engine cannot see — its rejection may be
+              # exactly about the wildcard-admitted child
+              # (openContent/s3_4_1ii05).
+              next false unless content_rule.effective_open_content(
+                element, declaration, resolver
+              ).nil?
+
+              if content_model_contains_all?(model) &&
+                  !model_has_wildcard?(model)
+                next true
+              end
+
+              # xsi:type override onto a type derived from an
+              # xs:redefine body: the engine's content model does not
+              # compose the redefine-and-extension chain (Boeing ipo4).
+              xsi_type_redefine_refuted?(element, resolver)
             end
           end
+        end
+
+        # @return [Boolean]
+        def xsi_type_redefine_refuted?(element, resolver)
+          return false unless XsiType.reference(element)
+
+          type = XsiType.resolve(element, resolver)
+          resolver.derives_from_redefined_type?(type)
         end
 
         # @return [Boolean]
@@ -614,8 +763,6 @@ module Lutaml
         # @return [void]
         def arbitrate_engine_lexical_findings
           return unless @document
-          return if @config&.schema_version ==
-            ValidationConfiguration::DEFAULT_SCHEMA_VERSION
 
           rule = @rule_registry.all_rules(enabled_only: false)
             .find { |r| r.is_a?(Rules::TypeValidationRule) }
@@ -678,18 +825,21 @@ module Lutaml
 
           restriction = type.restriction
           return false unless restriction
-          return false unless pattern_only_facets?(restriction)
+          return false unless name_family_facets?(restriction)
 
           family.include?(restriction.base.to_s.split(":").last)
         end
 
         # @return [Boolean]
-        def pattern_only_facets?(restriction)
+        def name_family_facets?(restriction)
           return false unless restriction.is_a?(
             Lutaml::Xml::Schema::Xsd::RestrictionSimpleType,
           )
+          return false unless
+            restriction.pattern.to_a.any? ||
+              restriction.enumeration.to_a.any?
 
-          PATTERN_CHAIN_EXCLUDED_FACETS.all? do |facet|
+          NAME_FAMILY_EXCLUDED_FACETS.all? do |facet|
             restriction.public_send(facet).to_a.empty?
           end
         end
@@ -746,7 +896,8 @@ module Lutaml
           return nil unless head
 
           shaped = message.match?(/duplicate/i) ||
-            message.match?(/missing a field value/i)
+            message.match?(/missing a field value/i) ||
+            message.match?(/does not resolve to any key/i)
           shaped ? head[1] : nil
         end
 

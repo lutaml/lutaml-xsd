@@ -109,9 +109,12 @@ module Lutaml
           # @param collector [ResultCollector] Result collector
           # @return [void]
           def validate_element_name(xml_element, schema_element, collector)
-            # An override-dispatched ComplexType anchors the instance's
-            # OWN name — assessment semantics (addB188's root).
+            # An override-dispatched ComplexType or SimpleType anchors
+            # the instance's OWN name — assessment semantics
+            # (addB188's root; sun ST_name/ST_targetNS overrides).
             return if schema_element.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+            return if schema_element.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType)
+
             return if names_match?(xml_element, schema_element)
 
             report_error(
@@ -135,6 +138,9 @@ module Lutaml
           # @return [void]
           def validate_namespace(xml_element, schema_element, collector,
                                  repository: nil)
+            return if schema_element.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+            return if schema_element.is_a?(Lutaml::Xml::Schema::Xsd::SimpleType)
+
             expected_ns = resolve_expected_namespace(schema_element, repository)
             actual_ns = xml_element.namespace_uri
 

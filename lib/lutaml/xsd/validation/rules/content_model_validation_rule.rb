@@ -186,13 +186,10 @@ module Lutaml
           #
           # @return [Lutaml::Xml::Schema::Xsd::ComplexType, nil]
           def open_content_type_for(xml_element, schema_def, repository)
-            xsi = xsi_attribute(xml_element, "type")
-            if xsi&.value.to_s.match?(/\S/)
-              local = xsi.value.to_s.split(":").last
-              return repository.resolve_named_type(
-                local, repository.target_namespace_for(schema_def)
-              )
+            if XsiType.reference(xml_element)
+              return XsiType.resolve(xml_element, repository)
             end
+
             if schema_def.is_a?(Lutaml::Xml::Schema::Xsd::Element)
               cta = xml_element &&
                 cta_selected_type(xml_element, schema_def, repository)
@@ -535,12 +532,8 @@ module Lutaml
 
           # @return [Object, nil]
           def resolved_complex_type(xml_element, schema_def, repository)
-            xsi = repository && xsi_attribute(xml_element, "type")
-            if xsi&.value.to_s.match?(/\S/)
-              local = xsi.value.to_s.split(":").last
-              return repository.resolve_named_type(
-                local, repository.target_namespace_for(schema_def)
-              )
+            if repository && XsiType.reference(xml_element)
+              return XsiType.resolve(xml_element, repository)
             end
             return resolve_type(schema_def, repository) if
               schema_def.is_a?(Lutaml::Xml::Schema::Xsd::Element)
@@ -605,12 +598,8 @@ module Lutaml
           # @return [Array, nil] nil when an xsi:type override does not
           #   resolve to a known type
           def effective_particles(xml_element, schema_def, repository)
-            xsi = repository && xsi_attribute(xml_element, "type")
-            if xsi&.value.to_s.match?(/\S/)
-              local = xsi.value.to_s.split(":").last
-              named = repository.resolve_named_type(
-                local, repository.target_namespace_for(schema_def)
-              )
+            if repository && XsiType.reference(xml_element)
+              named = XsiType.resolve(xml_element, repository)
               return nil unless named
 
               return type_particles(named, repository, {}.compare_by_identity)

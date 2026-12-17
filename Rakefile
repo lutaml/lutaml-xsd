@@ -147,7 +147,14 @@ namespace :conformance do
                   File.join("tmp", "w3c_batch_#{version.tr('.', '')}")
                 end
       FileUtils.mkdir_p(out_dir)
-      total = Lutaml::Xsd::Conformance::W3CSuite.cases(version).size
+      all_cases = Lutaml::Xsd::Conformance::W3CSuite.cases(version)
+      total = all_cases.size
+      manifest = File.expand_path(
+        File.join("tmp", "w3c_cases_#{version.tr('.', '_')}.json"),
+      )
+      Lutaml::Xsd::Conformance::W3CSuite.write_cases_manifest(
+        version, manifest, all_cases
+      )
       batch = 50
       # Batch processes are independent, so the measure shards across
       # worker processes (the engine is CPU-bound; processes bypass
@@ -164,6 +171,7 @@ namespace :conformance do
       child_env = {
         "RUBYOPT" => "-rbundler/setup",
         "BUNDLE_GEMFILE" => File.join(__dir__, "Gemfile"),
+        "W3C_CASES_MANIFEST" => manifest,
       }
       workers = Array.new([jobs, 1].max) do
         Thread.new do

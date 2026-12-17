@@ -493,28 +493,11 @@ module Lutaml
               return nil
             end
 
-            # A KEY row whose value is EMPTY violates the key even
-            # though the field evaluated to a node — an empty
-            # element content is a present-but-empty key value, not
-            # a legal key (idG006: <pid/> under a key fielding pid;
-            # the same shape under xs:unique stays a row, so two
-            # nil'd uids duplicate, idF018).
-            if context.kind == :key && values.all? { |v| v.to_s.empty? }
-              report_error(
-                context.collector,
-                code: "key_field_absent_violation",
-                message: "Key '#{context.constraint.name}' has an " \
-                         "empty field value in '#{node.name}'",
-                location: context.xml_element.xpath,
-                context: { constraint: context.constraint.name },
-              )
-              return nil
-            end
-
             canonical = fields.each_with_index.map do |field, index|
               declared = field_declared_type(node, field, context.repository,
                                              matched_node: nodes[index])
-              value_key(values[index], declared, context.repository)
+              value_key(values[index], declared, context.repository,
+                        nodes[index])
             end
             canonical.length == 1 ? canonical.first : canonical
           end
@@ -574,7 +557,12 @@ module Lutaml
           #
           # @return [ValueKey, String] a tagged key for typed fields, the
           #   raw lexical otherwise
-          def value_key(raw, declared_local, repository)
+          def value_key(raw, declared_local, repository, node = nil)
+            if %w[QName NOTATION].include?(declared_local.to_s)
+              qname = qname_field_key(raw, node)
+              return ValueKey.new(:qname, qname) if qname
+            end
+
             case repository&.value_space_family(declared_local)
             when :decimal
               ValueKey.new(:decimal, canonical_field_value(raw))
@@ -584,6 +572,10 @@ module Lutaml
             when :boolean
               boolean_key(raw)
             when :temporal
+              if declared_local == "time"
+                time_key = time_field_key(raw)
+                return ValueKey.new(:temporal, time_key) if time_key
+              end
               require "date"
               # Instant equality for TIME fields: timezone shifts and
               # the 24:00 rollover denote the same time-of-day (the
@@ -597,6 +589,81 @@ module Lutaml
               key ? ValueKey.new(:duration, key) : raw
             else
               raw
+            end
+          end
+
+          # An xs:time field key: timezone-aware values normalize to a
+          # UTC second offset (no cross-day folding — 02:00:00+14:00
+          # is a different instant from 12:00:00Z, zone206.n02); a
+          # timezone-less value lives in its own space (never equal to
+          # a timezone-aware one, zone206.n01).
+          #
+          # @return [Array, nil]
+          def time_field_key(raw)
+            match = raw.to_s.strip.match(
+              /\A(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})?\z/,
+            )
+            return nil unless match
+
+            hour = match[1].to_i
+            minute = match[2].to_i
+            second = match[3].to_i
+            fraction = if match[4]
+                         Rational(match[4].delete(".").to_i,
+                                  10**(match[4].length - 1))
+                       else
+                         0
+                       end
+            if hour == 24 && minute.zero? && second.zero? && fraction.zero?
+              hour = 0
+            end
+            seconds = (hour * 3600) + (minute * 60) + second + fraction
+            timezone = match[5]
+            return [:local, seconds] if timezone.nil?
+            return [:aware, seconds] if timezone == "Z"
+
+            sign = timezone[0] == "-" ? -1 : 1
+            offset = sign * ((timezone[1, 2].to_i * 3600) +
+              (timezone[4, 2].to_i * 60))
+            [:aware, seconds - offset]
+          end
+
+          # A QName field's value space is the resolved {namespace URI,
+          # local name} pair — lexical prefixes denoting the same URI
+          # compare equal (IdentityTestSuite p:abc = q:abc).
+          #
+          # @return [Array(String, String), nil]
+          def qname_field_key(raw, node)
+            text = raw.to_s.strip
+            return nil if text.empty?
+
+            if text.include?(":")
+              prefix, local = text.split(":", 2)
+            else
+              prefix = nil
+              local = text
+            end
+            return nil if local.to_s.empty?
+
+            context = node
+            context = context.parent if node.is_a?(Moxml::Attribute)
+            namespaces = if context.is_a?(Moxml::Element)
+                           context.in_scope_namespaces
+                         else
+                           []
+                         end
+            if prefix
+              binding = namespaces.find do |candidate|
+                candidate.prefix.to_s == prefix
+              end
+              return nil unless binding
+
+              [binding.uri.to_s, local]
+            else
+              binding = namespaces.find do |candidate|
+                candidate.prefix.nil? || candidate.prefix.to_s.empty?
+              end
+              [binding ? binding.uri.to_s : "", local]
             end
           end
 
@@ -615,7 +682,7 @@ module Lutaml
           # @return [Numeric, String]
           def canonical_field_value(raw)
             s = raw.to_s.strip
-            return s unless s.match?(/\A-?\d+(\.\d+)?\z/)
+            return s unless s.match?(/\A[+-]?\d+(\.\d+)?\z/)
 
             f = s.to_f
             f == f.to_i ? f.to_i : f
@@ -922,6 +989,7 @@ module Lutaml
                   field
                 end
               value.to_s.split(/\s*\|\s*/).reject(&:empty?)
+                .map(&:strip).uniq
             end
           end
 
@@ -934,7 +1002,7 @@ module Lutaml
             case value
             when String
               value.split(/\s*\|\s*/).reject(&:empty?)
-                .map { |p| adapt_xpath(p, target_namespace) }
+                .map { |p| adapt_xpath(p.strip, target_namespace) }.uniq
             else
               []
             end

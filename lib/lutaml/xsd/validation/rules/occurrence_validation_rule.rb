@@ -257,6 +257,25 @@ module Lutaml
             elements = Array(sequence.element)
             return 0 if elements.empty?
 
+            if elements.size == 1
+              candidate = elements.first
+              children = parent_element.children
+              return nil unless children.all? do |child|
+                child_matches_particle?(child, candidate, repository)
+              end
+
+              min = parse_occurs(candidate.min_occurs, 1)
+              max = parse_max_occurs(candidate.max_occurs, 1)
+              count = children.size
+              return 0 if count.zero? && min != 0
+              return 1 if count.zero?
+              return count if max == 1
+
+              # A member repeating within one iteration makes the
+              # iteration split ambiguous — the NFA matcher decides.
+              return nil
+            end
+
             position = 0
             consumed = Array.new(elements.size, 0)
             iterations = 0

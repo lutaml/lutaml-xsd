@@ -120,6 +120,7 @@ module Lutaml
           # the simple-type bodies; mgO006/034: the body's choice(e1)
           # replaces the target's all(...)).
           @redefined_groups = {}
+          @redefined_group_self_refs = {}.compare_by_identity
           # Exact namespaces for PREFIXED ref particles, from the
           # owning schema's xmlns declarations (lutaml-model 0.8.167
           # retains them — #1131). The prefix IS the semantics: a ref
@@ -420,6 +421,23 @@ module Lutaml
           exact&.first
         end
 
+        # The head declaration of an element's substitution group, when
+        # the group name resolves to a global declaration.
+        #
+        # @param element [Lutaml::Xml::Schema::Xsd::Element]
+        # @return [Lutaml::Xml::Schema::Xsd::Element, nil]
+        def substitution_head_for(element)
+          ref = element.substitution_group.to_s.split(/\s+/).first
+          return nil if ref.to_s.empty?
+
+          local = ref.split(":").last
+          candidates = @elements[local] || []
+          entry = candidates.find do |_candidate, _namespace, kind|
+            kind == :top
+          end
+          entry&.first
+        end
+
         # The identity constraint definition a constraint `ref` names
         # (XSD 1.1 §3.11.2, constraint by reference — id040/id043's
         # appx carries `<xs:unique ref="s:unique-clause"/>`). Named
@@ -571,7 +589,10 @@ module Lutaml
         #
         # @return [Boolean]
         def available_facet?(name)
-          AVAILABLE_FACETS.include?(name.to_s.split(":").last.to_s)
+          local = name.to_s.split(":").last.to_s
+          return version_number >= 1.1 if local == "assertion"
+
+          AVAILABLE_FACETS.include?(local)
         end
 
         # @return [Boolean]
@@ -617,6 +638,35 @@ module Lutaml
           resolve_named_type(local, target_namespace_for(owner_type))
         end
 
+        # Whether a type is or derives from an xs:redefine complex-type
+        # body (the effective type composed across the redefine target).
+        #
+        # @param type [Object]
+        # @return [Boolean]
+        def derives_from_redefined_type?(type, depth = 0, seen = nil)
+          return false if type.nil? || depth > 10
+          return false unless
+            type.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+
+          seen ||= {}.compare_by_identity
+          return false if seen.key?(type)
+
+          seen[type] = true
+          return true if @redefined_complex_bodies.values.any? do |body|
+            body.equal?(type)
+          end
+
+          content = type.complex_content
+          return false unless content
+
+          part = Array(content.extension).first ||
+            Array(content.restriction).first
+          return false unless part
+
+          base = resolve_base_type(part.base.to_s, type)
+          derives_from_redefined_type?(base, depth + 1, seen)
+        end
+
         # Named complex or simple type by local name, preferring a
         # candidate declared in owner_ns.
         #
@@ -647,6 +697,63 @@ module Lutaml
           end
 
           list.find { |t| @namespaces[t] == owner_ns } || list.first
+        end
+
+        # Namespace-EXACT named type resolution: a QName reference
+        # (xsi:type) names the type in its resolved namespace, never a
+        # same-named type in another namespace.
+        #
+        # @param local_name [String]
+        # @param namespace_uri [String, nil]
+        # @return [Object, nil]
+        def resolve_named_type_exact(local_name, namespace_uri)
+          return nil if local_name.nil? || local_name.empty?
+
+          wanted = namespace_uri.to_s
+          body = @redefined_simple_bodies[local_name] ||
+            @redefined_complex_bodies[local_name]
+          if body && (@namespaces[body].to_s == wanted)
+            return body
+          end
+
+          list = named_type_candidates(local_name)
+          list.find { |type| @namespaces[type].to_s == wanted }
+        end
+
+        # Normalize a type reference to "xs:local" when its QName
+        # resolves to the XML Schema namespace through the OWNER
+        # schema document's namespace bindings (an unprefixed builtin
+        # reference uses the schema document's default namespace).
+        #
+        # @param reference [String]
+        # @param owner [Object, nil] declaration carrying the reference
+        # @return [String, nil]
+        def expanded_builtin_reference(reference, owner = nil)
+          ref = reference.to_s.strip
+          return nil if ref.empty?
+
+          if ref.include?(":")
+            prefix, local = ref.split(":", 2)
+          else
+            prefix = nil
+            local = ref
+          end
+          return nil if local.to_s.empty?
+
+          schema = owner && @owner_schemas[owner]
+          declarations = schema&.xmlns_declarations
+          namespace = if declarations.is_a?(Hash)
+                        if prefix.nil?
+                          declarations[nil].to_s
+                        else
+                          declarations[prefix].to_s
+                        end
+                      elsif prefix && %w[xs xsd].include?(prefix)
+                        EngineContext::XSD_NAMESPACE
+                      end
+          return nil unless namespace == EngineContext::XSD_NAMESPACE
+
+          "xs:#{local}"
         end
 
         # Every top-level and nested declaration of the name, in
@@ -709,7 +816,22 @@ module Lutaml
           end
           documents.select do |doc|
             doc.is_a?(Lutaml::Xml::Schema::Xsd::Schema)
+          end.reject { |doc| held_schema_signature?(doc) }
+        end
+
+        # Whether a schema document is already held by the repository
+        # top-level (a nested include/import copy of a held document is
+        # an unindexed duplicate; its declarations come from the held
+        # top-level schema).
+        #
+        # @return [Boolean]
+        def held_schema_signature?(schema)
+          held = @held_document_signatures ||= schemas.filter_map do |doc|
+            schema_signature(doc)
+          rescue StandardError
+            nil
           end
+          held.include?(schema_signature(schema))
         end
 
         def find_nested_named_types(local_name, schema, depth = 0)
@@ -1054,7 +1176,27 @@ module Lutaml
             found = find_nested_group(local_name, schema)
             return found if found
           end
+          @redefined_targets.each do |schema|
+            found = Array(schema.group).find { |g| g.name == local_name }
+            return found if found
+          end
           nil
+        end
+
+        # Resolve a group REF particle: a self-reference inside a
+        # redefine body names the ORIGINAL target group (XSD 1.0
+        # §4.2.2); every other ref resolves the effective group.
+        #
+        # @param group [Lutaml::Xml::Schema::Xsd::Group]
+        # @return [Object, nil]
+        def resolve_group_reference(group)
+          return nil unless group
+
+          original = @redefined_group_self_refs[group]
+          return original if original
+
+          local = (group.ref || group.name).to_s.split(":").last
+          resolve_group(local)
         end
 
         # @return [Object, nil]
@@ -1083,7 +1225,7 @@ module Lutaml
                    # An override-dispatched ComplexType IS the type
                    # (addB188's assessed root).
                    schema_element
-                 else
+                 elsif schema_element.is_a?(Lutaml::Xml::Schema::Xsd::Element)
                    schema_element.complex_type || resolve_type(schema_element)
                  end
           particle_for_type(type)
@@ -1856,8 +1998,12 @@ module Lutaml
             index_type(index, complex_type, namespace, schema)
             index_local_attributes(complex_type, namespace, schema)
           end
+          Array(schema.simple_type).each do |simple_type|
+            @namespaces[simple_type] = namespace
+            @owner_schemas[simple_type] = schema
+          end
           Array(schema.attribute).each do |attribute|
-            index_attribute(attribute, namespace)
+            index_attribute(attribute, namespace, schema)
           end
           Array(schema.attribute_group).each do |group|
             name = group.name.to_s
@@ -1994,11 +2140,43 @@ module Lutaml
             name = group.name.to_s
             next if name.empty?
 
+            original = target && Array(target.group).find do |candidate|
+              candidate.name == name
+            end
             @redefined_groups[name] = group
+            mark_group_self_refs(group, name, original) if original
+            each_particle_element(group, schema) do |element|
+              index_element(index, element, namespace, :inline, schema)
+            end
           end
         end
 
-        def index_attribute(attribute, namespace)
+        # Mark group REF particles inside a redefine body that name the
+        # body's own group: they resolve to the ORIGINAL target group.
+        #
+        # @return [void]
+        def mark_group_self_refs(node, name, original)
+          return unless node
+
+          if node.is_a?(Array)
+            node.each { |child| mark_group_self_refs(child, name, original) }
+            return
+          end
+          if node.is_a?(Lutaml::Xml::Schema::Xsd::Group) &&
+              node.ref.to_s.match?(/\S/) &&
+              node.ref.to_s.split(":").last == name
+            @redefined_group_self_refs[node] = original
+          end
+          accessors = (CONTAINER_NESTED_KINDS[node.class] || []) +
+            (CONTAINER_LEAF_KINDS[node.class] || [])
+          accessors.each do |kind|
+            Array(node.public_send(kind)).each do |child|
+              mark_group_self_refs(child, name, original)
+            end
+          end
+        end
+
+        def index_attribute(attribute, namespace, schema = nil)
           return unless attribute
           return if attribute.name.nil? || attribute.name.empty?
           # XSD 1.1 §4.2: a conditionally-excluded declaration is inert.
@@ -2006,6 +2184,7 @@ module Lutaml
 
           # Global attributes are always qualified.
           @namespaces[attribute] = namespace
+          @owner_schemas[attribute] = schema if schema
           @expected_attribute_namespaces[attribute] = namespace.to_s
           @attributes[attribute.name] << [attribute, namespace]
         end
@@ -2043,6 +2222,7 @@ module Lutaml
           return if attribute.name.nil? || attribute.name.empty?
 
           @namespaces[attribute] = namespace
+          @owner_schemas[attribute] = schema if schema
           explicit = attribute.target_namespace.to_s
           @expected_attribute_namespaces[attribute] =
             if explicit.match?(/\S/)
@@ -2103,6 +2283,7 @@ module Lutaml
 
           @namespaces[complex_type] = namespace
           @owner_schemas[complex_type] = schema
+          @block_defaults[complex_type] = schema.block_default
           each_particle_element(complex_type, schema) do |element|
             index_element(index, element, namespace, :inline, schema)
           end

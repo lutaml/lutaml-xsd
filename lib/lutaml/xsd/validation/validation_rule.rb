@@ -349,6 +349,10 @@ module Lutaml
         #
         # @return [Array<String>]
         def effective_block_tokens(schema_element, repository)
+          return [] unless
+            schema_element.is_a?(Lutaml::Xml::Schema::Xsd::Element) ||
+              schema_element.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+
           explicit = schema_element.block
           return [] if explicit == ""
 
@@ -370,7 +374,12 @@ module Lutaml
         # @return [Boolean]
         def substitution_blocked?(member_declaration, head, _head_local,
                                   repository)
-          tokens = effective_block_tokens(head, repository)
+          tokens = effective_block_tokens(head, repository).dup
+          head_type = head.complex_type || head.simple_type ||
+            repository&.resolve_named_type(head.type.to_s.split(":").last)
+          if head_type.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
+            tokens += effective_block_tokens(head_type, repository)
+          end
           return true if tokens.include?("substitution") ||
             tokens.include?("#all")
           return false unless tokens.intersect?(%w[extension restriction])
@@ -378,13 +387,15 @@ module Lutaml
           # A member whose own type derives from the head's type by a
           # blocked kind is out too (XSD 1.0 §3.3.4 {disallowed
           # substitutions}); direct derivation only.
-          member_local = member_declaration.type.to_s.split(":").last
-          head_type_local = head.type.to_s.split(":").last
-          return false if member_local.to_s.empty? || head_type_local.to_s.empty?
+          member_type = member_declaration.complex_type ||
+            member_declaration.simple_type
+          member_local = member_declaration.type.to_s.split(":").last.to_s
+          if member_type.nil? && member_local.match?(/\S/)
+            member_type = repository.resolve_named_type(member_local)
+          end
+          head_type_local = head.type.to_s.split(":").last.to_s
+          return false if member_type.nil? || head_type_local.empty?
           return false if member_local == head_type_local
-
-          member_type = repository.resolve_named_type(member_local)
-          return false unless member_type
 
           kind = derivation_kind_from(member_type, head_type_local)
           return false unless kind

@@ -25,8 +25,7 @@ module Lutaml
           return [] unless repository
           return [] if depth > 5
 
-          local = (group.ref || group.name).to_s.split(":").last
-          declaration = repository.resolve_group(local)
+          declaration = repository.resolve_group_reference(group)
           return [] unless declaration
 
           container = Array(declaration.sequence).first ||
@@ -224,11 +223,37 @@ module Lutaml
           container = find_wildcard_container(model, wildcard, repository, 0)
           return [] unless container
 
-          collect_sibling_particles(container)
+          collect_declared_particles(model, repository, 0)
             .reject { |particle| particle.equal?(wildcard) }
             .flat_map do |particle|
               particle_declared_names(particle, repository)
             end
+        end
+
+        # Every element declaration particle in a content model,
+        # descending nested containers and group refs.
+        #
+        # @return [Array<Element>]
+        def collect_declared_particles(particle, repository, depth,
+                                       seen = nil)
+          return [] if particle.nil? || depth > 8
+
+          seen ||= {}.compare_by_identity
+          return [] if seen.key?(particle)
+
+          seen[particle] = true
+          if particle.is_a?(Lutaml::Xsd::Element) ||
+              particle.is_a?(Lutaml::Xml::Schema::Xsd::Element)
+            return [particle]
+          end
+          if particle.is_a?(Lutaml::Xml::Schema::Xsd::Group)
+            return expand_group_container(particle, repository).flat_map do |c|
+              collect_declared_particles(c, repository, depth + 1, seen)
+            end
+          end
+          collect_particles_of(particle).flat_map do |child|
+            collect_declared_particles(child, repository, depth + 1, seen)
+          end
         end
 
         # The innermost container whose DIRECT particles hold the
