@@ -2290,6 +2290,70 @@ REMAINDER 22 (1.1): Regex_w3c 21 + gMonth_pattern001 contested — no
 actionable failures left. REMAINDER 26 (1.0): the contested tail only
 (stE069 fixed).
 
+## The full-suite activation round (2026-12-17): all eight contributors
+
+The remaining official contributors (nist 19,217; sun 929; wg 48;
+boeing 12; oracle 17) are now measured: `VERSION_CONTRIBUTORS` covers
+all eight contributors, the suite's `version` tokens select applicable
+test groups for the 1.0 reading (1.1-only groups excluded), and a
+cached JSON case manifest keeps sharded measure workers from re-parsing
+the 34 MB NIST testSet. **1.1: 26248/26271 = 99.91% (23 failures);
+1.0: 24960/24987 = 99.89% (27 failures).** Every remaining failure is
+a contested reading: the 22 known disputed cases, plus
+`substitution-groups/sg-abstract-upa2/e1bis.xml` (the testSet points
+that test at the same `e1.xml` instance as the adjacent case with the
+opposite expected validity — a suite-metadata copy bug), plus the four
+documented version-split cases under 1.0.
+
+The 94 new 1.1 failures (and the 1.0-only families) were closed with
+zero regressions:
+
+- **DTD internal entity expansion** in `XmlEncoding.decode` (recursive
+  internal general entities, DOCTYPE internal subset dropped) and a
+  parse-entry prepend so nested include/import documents decode too —
+  the IRI type library builds its patterns from `&URI;` entities (6
+  cases).
+- **Engine lexical arbitration** extended to enumeration-bearing
+  name-family restrictions and enabled under the 1.0 reading — the
+  SType Unicode NCName enumerations (~50) and XmlVersions `\i` cases
+  (8); the Ruby scratch re-run stays the gate.
+- **Namespace-aware xsi:type resolution** (`XsiType`): the QName
+  resolves through the instance element's in-scope namespaces (prefixed
+  and default), whitespace-collapsed; undeclared-root and simple-type
+  override assessment anchored; engine prefix findings arbitrated;
+  unprefixed builtin references resolve through the schema document's
+  default namespace (xsd021).
+- **simpleContent base chains**: restriction/extension over another
+  complex type's simpleContent now recurse to the underlying simple
+  type/builtin (baseTD).
+- **redefine composition**: group bodies/self-references (original
+  target group hook), redefine group element indexing, redefine
+  complex-type self-base chains (xsd003a/b, ipo4), nested all/group
+  flattening; `override_blocked?` and substitution block checks walk
+  every derivation hop and blockDefault on complex types; substitution
+  group type inheritance; substitution-block checks handle inline member
+  types (disallowedSubst, elemT*, sg-*).
+- **Identity value spaces**: decimal `+0`/`-0` canonicalization, QName
+  {namespace, local} keys resolved through the field node's in-scope
+  namespaces, xs:time keys distinguishing timezone-aware instants from
+  timezone-less values (zone206), union field dedup (IdentityTestSuite,
+  IdConstrDefs); engine keyref-resolution findings arbitrated.
+- **Fixed values** forbid element children (valueConstraint00701m1);
+  `##definedSibling` covers every element declaration in the whole
+  content model incl. substitution members (sg-definedSibling); sequence
+  iteration counting abstains on ambiguous single-member repeats
+  (ctZ006/ctZ009/xsd003a/024); anyAttribute skip no longer validates
+  declared attributes (xsd021).
+- **EngineContext** decodes UTF-16 schema files for schema-set element
+  names (d4_3_15 assertions, s3_3_4v05); unparsed-entity findings
+  arbitrate only for DTD-less documents (DTD documents keep the finding
+  — Id/id020/id021); vc-conditional assertions arbitrate against the
+  assessment version (vc001/vc024; `available_facet?` gates the
+  assertion facet to 1.1).
+
+REMAINDER 23 (1.1): 22 contested + e1bis metadata contradiction.
+REMAINDER 27 (1.0): 22 contested + e1bis + 4 version-split cases.
+
 
 
 
