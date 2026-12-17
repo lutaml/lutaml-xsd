@@ -86,8 +86,12 @@ module Lutaml
 
           prefix, local = parsed
           return nil if prefix.nil? || local.nil? || local.empty?
-          return nil unless namespace_for(xml_element, prefix) ==
-            EngineContext::XSD_NAMESPACE
+
+          namespace = namespace_for(xml_element, prefix)
+          bound = namespace == EngineContext::XSD_NAMESPACE
+          unbound_xsd_prefix = namespace.nil? &&
+            %w[xs xsd].include?(prefix)
+          return nil unless bound || unbound_xsd_prefix
 
           "xs:#{local}"
         end
