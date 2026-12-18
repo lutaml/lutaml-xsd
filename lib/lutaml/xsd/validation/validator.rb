@@ -45,6 +45,8 @@ module Lutaml
           @repository = resolve_repository(schema_source)
           @config = load_configuration(config)
           @rule_registry = build_rule_registry
+          @engine_context = nil
+          @engine_mutex = Mutex.new
         end
 
         # Validate an XML document against the loaded schema
@@ -68,9 +70,20 @@ module Lutaml
             repository: @repository,
             rule_registry: @rule_registry,
             config: @config,
+            engine_context: cached_engine_context,
           )
 
           job.execute
+        end
+
+        # Release any cached compiled engine schemas owned by this
+        # validator. Safe to call more than once; a later validate
+        # recompiles lazily.
+        def close
+          @engine_mutex.synchronize do
+            @engine_context&.release
+            @engine_context = nil
+          end
         end
 
         private
@@ -120,6 +133,20 @@ module Lutaml
         def build_rule_registry
           require_relative "rule_registry"
           Validation::RuleRegistry.default(@config)
+        end
+
+        # Compiled engine schemas cached for this validator's lifetime.
+        # Compilation runs once per validator instead of once per
+        # validate call; EngineContext synchronizes findings access so
+        # the cached context is safe across concurrent validate calls.
+        #
+        # @return [EngineContext, nil]
+        def cached_engine_context
+          return nil unless @config.feature_enabled?(:engine_validation)
+
+          @engine_mutex.synchronize do
+            @engine_context ||= Validation::EngineContext.compile(@repository)
+          end
         end
       end
     end

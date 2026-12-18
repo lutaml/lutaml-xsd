@@ -80,7 +80,9 @@ module Lutaml
           repository = Lutaml::Xsd::Conformance::Runner::Repository.new(
             schemas, locations
           )
-          { repository: repository, base: dir }
+          engine = Lutaml::Xsd::Validation::EngineContext.compile(repository)
+          engine = nil unless engine&.supported?
+          { repository: repository, base: dir, engine_context: engine }
         end
 
         def extract_package(dir)
@@ -145,6 +147,8 @@ module Lutaml
           verbose_output "Serving #{@package_path} on " \
                          "http://#{@bind_address}:#{@port}"
           server.start
+        ensure
+          schemas[:engine_context]&.release
         end
 
         def authorized?(req)
@@ -185,6 +189,7 @@ module Lutaml
             rule_registry: Lutaml::Xsd::Validation::RuleRegistry.default(config),
             config: config,
             instance_base: schemas[:base],
+            engine_context: schemas[:engine_context],
           )
           result = job.execute
           res["Content-Type"] = "application/json"
