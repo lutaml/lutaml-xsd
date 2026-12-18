@@ -209,6 +209,7 @@ module Lutaml
               xsd_files,
               config.serialization_format,
               repository.namespace_mappings,
+              repository,
             )
           end
         end
@@ -569,7 +570,7 @@ module Lutaml
       # @param format [Symbol] Serialization format
       # @param namespace_mappings [Array<NamespaceMapping>] Namespace mappings
       def write_serialized_schemas(zipfile, serialized_schemas, xsd_files,
-format, namespace_mappings)
+format, namespace_mappings, repository = nil)
         extension = case format
                     when :marshal then "marshal"
                     when :json then "json"
@@ -588,8 +589,12 @@ format, namespace_mappings)
           end
         end
 
-        # Get all schemas from global cache
-        all_schemas = Lutaml::Xml::Schema::Xsd::Schema.processed_schemas
+        # Get this repository's schemas
+        all_schemas = if repository
+                        repository.all_schemas
+                      else
+                        Lutaml::Xml::Schema::Xsd::Schema.processed_schemas
+                      end
 
         serialized_schemas.each do |schema_location, data|
           # Get schema object

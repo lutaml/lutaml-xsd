@@ -29,7 +29,7 @@ module Lutaml
       # Deserialize schemas and load into repository
       # @param repository [SchemaRepository] Repository to load into
       # @param serialized_schemas [Array<Hash>] Serialized schema data
-      def load_serialized_schemas(_repository, serialized_schemas)
+      def load_serialized_schemas(repository, serialized_schemas)
         return unless serialized_schemas&.any?
 
         serialized_schemas.each do |schema_data|
@@ -47,8 +47,7 @@ module Lutaml
           # Deserialize to Schema object
           schema = serialized.to_schema
 
-          # Add to global processed schemas cache
-          Lutaml::Xml::Schema::Xsd::Schema.schema_processed(file_path, schema)
+          repository.register_owned_schema(file_path, schema)
         end
       end
     end
