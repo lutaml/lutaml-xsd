@@ -285,14 +285,52 @@ module Lutaml
       end
 
       def snake_case(name)
-        text = name.to_s
-          .gsub(/([A-Z]+)([A-Z][a-z])/, '\1_\2')
-          .gsub(/([a-z\d])([A-Z])/, '\1_\2')
-          .gsub(/[^A-Za-z0-9]+/, "_")
-          .gsub(/\A_+|_+\z/, "")
-          .downcase
-        text = "x" if text.empty? || text.match?(/\A\d/)
-        text
+        source = name.to_s
+        result = +""
+        previous = nil
+        source.each_char.with_index do |char, index|
+          if alphanumeric_char?(char)
+            if uppercase_char?(char) && !result.empty? &&
+                result[-1] != "_" &&
+                camel_boundary?(previous, source[index + 1])
+              result << "_"
+            end
+            result << char.downcase
+          elsif !result.empty? && result[-1] != "_"
+            result << "_"
+          end
+          previous = char
+        end
+        result.chop! while result.end_with?("_")
+        result = "x" if result.empty? || digit_char?(result[0])
+        result
+      end
+
+      def camel_boundary?(previous, next_char)
+        return false unless previous
+
+        lowercase_or_digit_char?(previous) ||
+          (uppercase_char?(previous) && lowercase_char?(next_char))
+      end
+
+      def alphanumeric_char?(char)
+        char.match?(/[A-Za-z0-9]/)
+      end
+
+      def uppercase_char?(char)
+        char&.match?(/[A-Z]/)
+      end
+
+      def lowercase_char?(char)
+        char&.match?(/[a-z]/)
+      end
+
+      def lowercase_or_digit_char?(char)
+        char.match?(/[a-z0-9]/)
+      end
+
+      def digit_char?(char)
+        char.match?(/[0-9]/)
       end
 
       def method_name_for(xml_name, kind)
