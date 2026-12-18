@@ -2305,11 +2305,11 @@ module Lutaml
           end
         end
 
-        def each_particle_element(node, schema, &)
+        def each_particle_element(node, schema, &block)
           return unless node
 
           if node.is_a?(Array)
-            node.each { |child| each_particle_element(child, schema, &) }
+            node.each { |child| each_particle_element(child, schema, &block) }
             return
           end
           return if visited_particle?(node)
@@ -2319,7 +2319,7 @@ module Lutaml
 
           nested.each do |kind|
             Array(node.public_send(kind)).each do |particle|
-              each_particle_element(particle, schema, &) if particle
+              each_particle_element(particle, schema, &block) if particle
             end
           end
           (CONTAINER_LEAF_KINDS[node.class] || []).each do |kind|
@@ -2331,17 +2331,17 @@ module Lutaml
           end
 
           if node.is_a?(Lutaml::Xml::Schema::Xsd::ComplexType)
-            walk_complex_content(node, schema, &)
+            walk_complex_content(node, schema, &block)
           end
         end
 
-        def walk_complex_content(node, schema, &)
+        def walk_complex_content(node, schema, &block)
           content = node.complex_content
           return unless content
 
           %i[extension restriction].each do |kind|
             part = content.public_send(kind)
-            each_particle_element(part, schema, &) if part
+            each_particle_element(part, schema, &block) if part
           end
         end
 

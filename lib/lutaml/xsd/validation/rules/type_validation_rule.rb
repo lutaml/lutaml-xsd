@@ -351,7 +351,7 @@ module Lutaml
             end
             return false if tokens.empty?
             return false unless tokens.include?("#all") ||
-              tokens.intersect?(%w[extension restriction])
+              (tokens & %w[extension restriction]).any?
 
             blocked = tokens.include?("#all") ? %w[extension restriction] : tokens
             kinds.any? { |kind| blocked.include?(kind) }

@@ -390,7 +390,7 @@ module Lutaml
           end
           return true if tokens.include?("substitution") ||
             tokens.include?("#all")
-          return false unless tokens.intersect?(%w[extension restriction])
+          return false unless (tokens & %w[extension restriction]).any?
 
           # A member whose own type derives from the head's type by a
           # blocked kind is out too (XSD 1.0 §3.3.4 {disallowed

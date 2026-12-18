@@ -169,7 +169,7 @@ module Lutaml
         [properties, required]
       end
 
-      def each_element_particle(node, &)
+      def each_element_particle(node, &block)
         return unless node
 
         kinds = PARTICLE_KINDS_BY_CLASS[node.class]
@@ -179,12 +179,12 @@ module Lutaml
           Array(node.public_send(kind)).each do |particle|
             next unless particle
 
-            Array(particle.element).each(&)
+            Array(particle.element).each(&block)
             Array(particle.choice).each do |choice|
-              each_element_particle(choice, &)
+              each_element_particle(choice, &block)
             end
             Array(particle.sequence).each do |seq|
-              each_element_particle(seq, &)
+              each_element_particle(seq, &block)
             end
           end
         end
@@ -196,7 +196,7 @@ module Lutaml
 
         %i[extension restriction].each do |kind|
           part = content.public_send(kind)
-          each_element_particle(part, &) if part
+          each_element_particle(part, &block) if part
         end
       end
 

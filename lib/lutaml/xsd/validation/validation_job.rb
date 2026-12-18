@@ -369,8 +369,8 @@ module Lutaml
           simple = declaration.simple_type
           return false unless simple
 
-          resolver.builtin_leaf_names(simple)
-            .intersect?(%w[ENTITY ENTITIES])
+          (resolver.builtin_leaf_names(simple) &
+            %w[ENTITY ENTITIES]).any?
         end
 
         # The engine's xsi:type-prefix rejection drops when the Ruby

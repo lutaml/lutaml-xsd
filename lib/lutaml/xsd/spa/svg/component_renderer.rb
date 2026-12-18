@@ -60,8 +60,8 @@ module Lutaml
           end
 
           # Creates a clickable link wrapper
-          def create_link(href, &)
-            Utils::SvgBuilder.element("a", { href: href }, &)
+          def create_link(href, &block)
+            Utils::SvgBuilder.element("a", { href: href }, &block)
           end
 
           # Generates a semantic URI for linking

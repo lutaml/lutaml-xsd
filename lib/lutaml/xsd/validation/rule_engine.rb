@@ -239,13 +239,13 @@ module Lutaml
         # @yieldparam parent [XmlElement, nil]
         # @yieldparam inherited [Boolean]
         # @return [void]
-        def walk_elements(node, parent = nil, inherited: false, &)
+        def walk_elements(node, parent = nil, inherited: false, &block)
           element = node.is_a?(XmlDocument) ? node.root_element : node
           return unless element
 
           suppress = yield(element, parent, inherited) || inherited
           element.children.each do |child|
-            walk_elements(child, element, inherited: suppress, &)
+            walk_elements(child, element, inherited: suppress, &block)
           end
         end
 
