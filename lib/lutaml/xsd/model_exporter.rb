@@ -590,9 +590,10 @@ module Lutaml
             lines << render_namespace_class
             lines << ""
           end
-          @definitions.sort_by { |definition| definition[:class_name] }.each do |definition|
+          sorted = @definitions.sort_by { |definition| definition[:class_name] }
+          sorted.each_with_index do |definition, index|
             lines << render_class(definition)
-            lines << ""
+            lines << "" if index < sorted.length - 1
           end
           lines << "  end"
           lines << "end"

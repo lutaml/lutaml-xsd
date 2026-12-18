@@ -72,8 +72,10 @@ Lutaml::Xsd::Spa::Generator.new(package, File.join(dir, "index.html"),
 
 # the package-level graph view (the #289 acceptance target) is
 # audited beside the home view — the new views must meet the same bar
+audit_html = File.read(File.join(dir, "index.html"))
+  .gsub(/<link[^>]*href="https?:\/\/[^"]*"[^>]*>\s*/, "")
 File.write(File.join(dir, "audit.html"),
-           File.read(File.join(dir, "index.html")).sub("</body>", "#{INJECT}\n</body>"))
+           audit_html.sub("</body>", "#{INJECT}\n</body>"))
 
 VARIANTS = [
   { label: "home", page: "audit.html", query: "" },

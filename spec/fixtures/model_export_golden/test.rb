@@ -114,6 +114,5 @@ module GeneratedModels
         map_element "level", to: :level
       end
     end
-
   end
 end
