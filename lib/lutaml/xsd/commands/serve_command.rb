@@ -83,7 +83,7 @@ module Lutaml
             zipfile.each do |entry|
               next unless entry.name.end_with?(".xsd")
 
-              target = File.join(dir, entry.name)
+              target = Lutaml::Xsd::SafeZip.safe_entry_path(dir, entry.name)
               FileUtils.mkdir_p(File.dirname(target))
               File.write(target, zipfile.get_input_stream(entry, &:read))
             end

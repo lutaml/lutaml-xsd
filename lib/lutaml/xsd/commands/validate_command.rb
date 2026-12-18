@@ -122,7 +122,7 @@ module Lutaml
             raise CommandError
           end
 
-          YAML.load_file(config_path)
+          SafeYaml.load_file(config_path)
         end
 
         # Validate all files

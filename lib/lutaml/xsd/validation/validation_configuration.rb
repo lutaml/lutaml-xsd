@@ -49,7 +49,7 @@ module Lutaml
         # @return [ValidationConfiguration] New configuration instance
         # @raise [ConfigurationError] if file cannot be loaded
         def self.from_file(path)
-          yaml_content = YAML.load_file(path)
+          yaml_content = SafeYaml.load_file(path)
           new(yaml_content)
         rescue Errno::ENOENT => e
           raise ConfigurationError,

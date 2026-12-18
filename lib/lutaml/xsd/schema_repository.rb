@@ -663,7 +663,7 @@ module Lutaml
       # @param serialization_format [Symbol] :marshal, :json, :yaml, or :parse
       # @param metadata [Hash] Additional metadata to include
       # @return [SchemaRepositoryPackage] Created package
-      def to_package(output_path, xsd_mode: :include_all, resolution_mode: :resolved, serialization_format: :marshal,
+      def to_package(output_path, xsd_mode: :include_all, resolution_mode: :resolved, serialization_format: :parse,
                      metadata: {})
         # Ensure repository is resolved if creating resolved package
         resolve unless @resolved || resolution_mode == :bare

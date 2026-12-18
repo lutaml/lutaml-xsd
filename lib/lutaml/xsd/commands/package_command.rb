@@ -448,7 +448,7 @@ module Lutaml
             FileUtils.mkdir_p(File.dirname(output_path))
 
             # Load full YAML to extract metadata section
-            full_config = YAML.load_file(@config_file) || {}
+            full_config = SafeYaml.load_file(@config_file) || {}
             metadata_config = full_config["metadata"] || {}
             build_config = full_config["build"] || {}
 
@@ -532,7 +532,7 @@ module Lutaml
           end
 
           def full_config
-            @full_config ||= YAML.load_file(@config_file) || {}
+            @full_config ||= SafeYaml.load_file(@config_file) || {}
           end
 
           def validate_package(package)

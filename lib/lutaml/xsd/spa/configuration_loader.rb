@@ -148,7 +148,7 @@ module Lutaml
           config_path = File.join(config_dir, "#{name}.yml")
 
           config = if File.exist?(config_path)
-                     YAML.load_file(config_path)
+                     SafeYaml.load_file(config_path)
                    else
                      default
                    end

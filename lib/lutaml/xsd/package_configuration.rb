@@ -34,7 +34,7 @@ module Lutaml
       # @param resolution_mode [Symbol] :bare or :resolved
       # @param serialization_format [Symbol] :marshal, :json, :yaml, or :parse
       def initialize(xsd_mode: :include_all, resolution_mode: :resolved,
-serialization_format: :marshal)
+serialization_format: :parse)
         @xsd_mode = validate_mode(xsd_mode, XSD_MODES, "XSD mode")
         @resolution_mode = validate_mode(resolution_mode, RESOLUTION_MODES,
                                          "Resolution mode")

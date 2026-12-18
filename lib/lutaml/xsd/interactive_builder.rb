@@ -721,7 +721,7 @@ module Lutaml
       def load_session
         return unless File.exist?(SESSION_FILE)
 
-        session_data = YAML.load_file(SESSION_FILE)
+        session_data = SafeYaml.load_file(SESSION_FILE)
         @resolved_mappings = session_data["resolved_mappings"] || []
         @namespace_mappings = session_data["namespace_mappings"] || []
         @pattern_mappings = session_data["pattern_mappings"] || []
