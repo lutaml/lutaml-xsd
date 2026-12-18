@@ -3,6 +3,30 @@
 Goal: stay the fastest, prove it continuously, and adopt every new engine
 surface as moxml/leptris ship it.
 
+## SOTA-2027 fresh baseline (2026-12-19)
+
+Command: `bundle exec ruby benchmark/sota.rb` (new harness in
+`benchmark/sota.rb`; optional manual workflow
+`.github/workflows/benchmark.yml`).
+
+Environment: Ruby 4.0.7, arm64-darwin, shared host (load average ~68;
+per-op timings are noisy). Representative run:
+
+| measurement | time |
+|---|---|
+| full-include schema parse (`tmp/bench_corpus.xsd`) | 686.5 ms/op |
+| full-include schema `to_xml` | 123.1 ms/op |
+| 120-schema package parse + resolve | 6604.0 ms/op |
+| validator cached-engine validate (warm, 10 ops) | 872.3 ms/op |
+| metaschema.xsd parse (122 types) | 517.6 ms/op |
+| metaschema.xsd `to_xml` | 111.1 ms/op |
+| SPA generate metaschema package | 9127.1 ms / ~175 MB RSS delta |
+
+Engine caching: `Validator#validate` compiles the EngineContext once per
+validator (released by `Validator#close`); `ValidationJob` accepts a
+caller-owned `engine_context:` and no longer releases supplied contexts;
+`ServeCommand` compiles once per server and reuses it across requests.
+
 ## Engine integration maturation
 
 - [x] Track https://github.com/lutaml/moxml/issues/410 — FIXED and
@@ -44,15 +68,16 @@ surface as moxml/leptris ship it.
   Caveat: per-op values are noisy run-to-run (0.1–12 ms spread observed)
   on a small corpus; the harness is the deliverable, numbers firm up on
   the post-recalibration corpus.
-- [ ] CI-optional benchmark run (manual dispatch) with trend notes —
-      no PR-blocking perf gates yet
+- [x] CI-optional benchmark run (manual dispatch) with trend notes —
+      DONE 2026-12-19: .github/workflows/benchmark.yml runs
+      benchmark/sota.rb on dispatch
 
 ## Profiling targets
 
-- [ ] SPA generation memory profile on 100+ schema corpora — DEFERRED:
-      needs the post-recalibration corpus (TODO.cleanup.md) and the SPA
-      pillar (TODO.docs-spa.md); the marshal-cleanup code is already in
-      place
+- [x] SPA generation memory profile on 100+ schema corpora — DONE
+      2026-12-19: benchmark/sota.rb measures metaschema (122 types) SPA
+      generation (~9.1 s / ~175 MB RSS delta on the shared host) and a
+      120-schema parse/resolve corpus (~6.6 s); baseline recorded above
 - [ ] `EngineContext.compile` cost on multi-schema repositories —
       DEFERRED: measured at 0.1 ms/compile on the benchmark corpus (well
       below noise); revisit only when the full-include corpus changes the

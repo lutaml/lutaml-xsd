@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "moxml"
+require "monitor"
 
 module Lutaml
   module Xsd
@@ -294,6 +295,8 @@ module Lutaml
         def initialize(context, schemas)
           @context = context
           @schemas = schemas
+          @lock = Monitor.new
+          @released = false
         end
 
         # @return [Boolean] true when at least one schema compiled
@@ -307,9 +310,14 @@ module Lutaml
         #
         # @return [void]
         def release
-          @schemas.each do |compiled|
-            handle = compiled.handle
-            handle.release if handle.is_a?(Moxml::XSD::Schema)
+          @lock.synchronize do
+            return if @released
+
+            @schemas.each do |compiled|
+              handle = compiled.handle
+              handle.release if handle.is_a?(Moxml::XSD::Schema)
+            end
+            @released = true
           end
         end
 
@@ -319,12 +327,14 @@ module Lutaml
         # @param xml_content [String]
         # @return [Array<Validation::ValidationError>]
         def findings_for(xml_content)
-          root = instance_root(xml_content)
-          return [] unless root
+          @lock.synchronize do
+            root = instance_root(xml_content)
+            return [] unless root
 
-          matching_schemas(root).flat_map do |compiled|
-            compiled.handle.validate(xml_content)
-          end.map { |finding| self.class.map_finding(finding) }
+            matching_schemas(root).flat_map do |compiled|
+              compiled.handle.validate(xml_content)
+            end.map { |finding| self.class.map_finding(finding) }
+          end
         end
 
         # Lexical check against the built-in type table ("xs:NAME" spelling).
@@ -337,8 +347,10 @@ module Lutaml
         # @param lexical [String] the value to check
         # @return [Boolean, nil] nil when neither table can answer
         def builtin_valid?(builtin_name, lexical)
-          answer = Moxml::XSD.builtin_valid?(@context, builtin_name, lexical)
-          return answer unless answer.nil?
+          @lock.synchronize do
+            answer = Moxml::XSD.builtin_valid?(@context, builtin_name, lexical)
+            return answer unless answer.nil?
+          end
 
           ValueSpace.lexical_answer(builtin_name, lexical)
         rescue StandardError
@@ -351,11 +363,13 @@ module Lutaml
         # @param lexical [String]
         # @return [Boolean, nil] nil when no compiled schema knows the type
         def simple_valid(type_name, lexical)
-          @schemas.each do |compiled|
-            answer = compiled.handle.simple_valid?(type_name, lexical)
-            return answer
-          rescue StandardError
-            next
+          @lock.synchronize do
+            @schemas.each do |compiled|
+              answer = compiled.handle.simple_valid?(type_name, lexical)
+              return answer
+            rescue StandardError
+              next
+            end
           end
           nil
         end
@@ -366,11 +380,13 @@ module Lutaml
         # @param children [Array<Moxml::Node>]
         # @return [Boolean, nil] nil when the engine cannot answer
         def content_valid(element_name, children)
-          @schemas.each do |compiled|
-            answer = compiled.handle.content_valid?(element_name, children)
-            return answer
-          rescue StandardError
-            next
+          @lock.synchronize do
+            @schemas.each do |compiled|
+              answer = compiled.handle.content_valid?(element_name, children)
+              return answer
+            rescue StandardError
+              next
+            end
           end
           nil
         end

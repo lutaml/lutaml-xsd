@@ -140,8 +140,10 @@ module Lutaml
         #
         # @raise [ArgumentError] if required parameters are missing
         def initialize(xml_content:, repository:, rule_registry:, config:,
-                       instance_base: nil, document_base_uri: nil)
+                       instance_base: nil, document_base_uri: nil,
+                       engine_context: nil)
           @xml_content = XmlEncoding.decode(xml_content)
+          @provided_engine_context = engine_context
           @instance_base = instance_base
           @document_base_uri = document_base_uri
           # Instance-hinted schemas (xsi:schemaLocation) layer over the
@@ -953,7 +955,9 @@ module Lutaml
         #
         # @return [void]
         def run_engine_validation
-          @engine_context ||= EngineContext.compile(@repository)
+          provided = !@provided_engine_context.nil?
+          @engine_context = @provided_engine_context ||
+            (@engine_context || EngineContext.compile(@repository))
           @rule_registry.all_rules(enabled_only: false).each do |rule|
             rule.engine_context = @engine_context if rule.is_a?(EngineBacked)
           end
@@ -964,8 +968,9 @@ module Lutaml
           end
           # One-shot job: free the engine-side schema now — native
           # document pools otherwise accumulate across batched suite runs
-          # (moxml#350).
-          @engine_context.release
+          # (moxml#350). A caller-provided context is owned by the
+          # caller (Validator/ServeCommand cache across requests).
+          @engine_context.release unless provided
         rescue StandardError => e
           @result_collector.add_warning(
             ValidationError.new(

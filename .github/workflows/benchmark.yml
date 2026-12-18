@@ -1,0 +1,37 @@
+# Optional SOTA-2027 benchmark run (manual dispatch; no PR-blocking perf
+# gates yet). Records parse/validate/SPA/serialization timings.
+name: benchmark
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+
+      - name: Build frontend for SPA benchmark
+        run: cd frontend && npm ci && npm run build
+
+      - name: Run SOTA benchmark
+        run: mkdir -p tmp && bundle exec ruby benchmark/sota.rb | tee tmp/sota_benchmark.txt
+
+      - name: Upload benchmark artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sota-benchmark
+          path: tmp/sota_benchmark.txt
