@@ -415,8 +415,9 @@ message.
 
 [source,bash]
 ----
-lutaml-xsd serve schemas.lxr              # http://localhost:4567
+lutaml-xsd serve schemas.lxr              # http://127.0.0.1:4567
 lutaml-xsd serve schemas.lxr --port 8080
+lutaml-xsd serve schemas.lxr --auth-token secret   # optional X-Auth-Token / Bearer
 ----
 
 The playground needs the `webrick` gem, which is a Gemfile-side

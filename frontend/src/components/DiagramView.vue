@@ -16,10 +16,40 @@ const containerRef = ref<HTMLElement>()
 const schemaStore = useSchemaStore()
 const uiStore = useUiStore()
 
-const sanitizedSvg = computed(() => {
-  if (!props.svg) return ''
-  return props.svg
-})
+const BLOCKED_SVG_TAGS = new Set([
+  'script', 'foreignobject', 'iframe', 'object', 'embed', 'link', 'meta',
+])
+
+function sanitizeSvg(raw: string): string {
+  if (!raw) return ''
+  const doc = new DOMParser().parseFromString(raw, 'image/svg+xml')
+  if (doc.querySelector('parsererror')) return ''
+  const walk = (node: Element) => {
+    for (const child of Array.from(node.children)) {
+      const tag = child.tagName.toLowerCase()
+      if (BLOCKED_SVG_TAGS.has(tag)) {
+        child.remove()
+        continue
+      }
+      for (const attr of Array.from(child.attributes)) {
+        const name = attr.name.toLowerCase()
+        if (name.startsWith('on')) {
+          child.removeAttribute(attr.name)
+        } else if (
+          (name === 'href' || name === 'xlink:href' || name === 'src') &&
+          /^\s*javascript:/i.test(attr.value)
+        ) {
+          child.removeAttribute(attr.name)
+        }
+      }
+      walk(child)
+    }
+  }
+  walk(doc.documentElement)
+  return new XMLSerializer().serializeToString(doc.documentElement)
+}
+
+const sanitizedSvg = computed(() => sanitizeSvg(props.svg))
 
 // After the SVG is injected, compute a viewBox and explicit dimensions
 // from the actual content so the diagram renders at full size

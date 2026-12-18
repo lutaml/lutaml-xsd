@@ -575,7 +575,29 @@ The HTML structure is controlled by Liquid templates. To customize:
 
 Inlined mode works offline:
 
-* **Inlined** - Completely self-contained, no external requests
+* **Inlined** - Completely self-contained, no external requests (no
+  remote fonts, logos, or CDN scripts)
+
+CDN mode loads Vue, Vue Router, and Pinia from pinned unpkg URLs
+(integrity-checked with SRI) and requires network access.
+
+=== Is the live validation server safe to expose?
+
+`lutaml-xsd serve` binds to loopback (`127.0.0.1`) by default, limits
+request bodies to 1 MB and requests to 30 seconds, and supports optional
+token authentication:
+
+[source,bash]
+----
+# Optional bearer/X-Auth-Token protection
+lutaml-xsd serve schemas.lxr --auth-token secret
+
+# Explicit non-loopback bind (only behind your own network controls)
+lutaml-xsd serve schemas.lxr --bind-address 0.0.0.0 --auth-token secret
+----
+
+Treat the playground API as a development tool; do not expose it to
+untrusted networks without additional proxy controls.
 
 === What browsers are supported?
 

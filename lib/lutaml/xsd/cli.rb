@@ -157,6 +157,13 @@ module Lutaml
              type: :numeric,
              default: 4567,
              desc: "Port to listen on"
+      option :bind_address,
+             type: :string,
+             default: "127.0.0.1",
+             desc: "Address to bind (default loopback 127.0.0.1)"
+      option :auth_token,
+             type: :string,
+             desc: "Require this token in X-Auth-Token or Authorization: Bearer"
       option :schematron,
              type: :string,
              desc: "Path to an ISO Schematron ruleset evaluated with the schema"

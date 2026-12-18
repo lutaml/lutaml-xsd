@@ -25,8 +25,11 @@ module Lutaml
         class VueCdnStrategy < OutputStrategy
           # Vue 3 CDN URLs
           VUE_CDN_URL = "https://unpkg.com/vue@3.4.21/dist/vue.global.prod.js"
+          VUE_CDN_SRI = "sha384-6pS1WSZJY7wOk6qQTa9C9U2W1/qzqL7iYoMil7qn9KFeN5fZDAwIExgCd7U5AH+X"
           VUE_ROUTER_CDN_URL = "https://unpkg.com/vue-router@4.3.0/dist/vue-router.global.prod.js"
+          VUE_ROUTER_CDN_SRI = "sha384-VSbfDln6cLFaFv1LanRPpmyX3I62uXUbKlFTn4RAcwDsOdRmlvG60m/bZZIPmhOU"
           PINIA_CDN_URL = "https://unpkg.com/pinia@2.1.7/dist/pinia.iife.prod.js"
+          PINIA_CDN_SRI = "sha384-u7zdybdnrHgNso4x3tBqT51OMlDlk0QKxVwJcBlFWELAun8qrIwyewedcc31U2DH"
 
           # Default CDN base URL for app assets
           DEFAULT_CDN_BASE = "https://cdn.example.com/lutaml-xsd"
@@ -115,11 +118,6 @@ module Lutaml
                 <!-- Favicons -->
                 #{favicon_links}
 
-                <!-- Google Fonts -->
-                <link rel="preconnect" href="https://fonts.googleapis.com">
-                <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-                <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-
                 <!-- External CSS -->
                 <link rel="stylesheet" href="#{app_css_url}">
               </head>
@@ -131,10 +129,10 @@ module Lutaml
                 window.SCHEMA_DATA = #{schema_data_json.gsub('</', '<\\/')};
                 </script>
 
-                <!-- Vue 3 from CDN -->
-                <script src="#{VUE_CDN_URL}"></script>
-                <script src="#{VUE_ROUTER_CDN_URL}"></script>
-                <script src="#{PINIA_CDN_URL}"></script>
+                <!-- Vue 3 from CDN (pinned with SRI; CDN mode needs network) -->
+                <script src="#{VUE_CDN_URL}" integrity="#{VUE_CDN_SRI}" crossorigin="anonymous"></script>
+                <script src="#{VUE_ROUTER_CDN_URL}" integrity="#{VUE_ROUTER_CDN_SRI}" crossorigin="anonymous"></script>
+                <script src="#{PINIA_CDN_URL}" integrity="#{PINIA_CDN_SRI}" crossorigin="anonymous"></script>
 
                 <!-- External JavaScript -->
                 <script src="#{app_js_url}"></script>

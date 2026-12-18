@@ -14,10 +14,16 @@ module Lutaml
       # (the optional-tooling rule).
       class ServeCommand < BaseCommand
         DEFAULT_PORT = 4567
+        DEFAULT_BIND_ADDRESS = "127.0.0.1"
+        MAX_BODY_BYTES = 1_000_000
+        REQUEST_TIMEOUT = 30
 
         def initialize(package_path, options = {})
           @package_path = package_path
           @port = options[:port] || DEFAULT_PORT
+          @bind_address = options[:bind_address] || DEFAULT_BIND_ADDRESS
+          @auth_token = options[:auth_token]
+          @max_body_bytes = options[:max_body_bytes] || MAX_BODY_BYTES
           @frontend_dir = options[:frontend_dir] ||
             File.join(__dir__, "..", "..", "..", "..", "frontend", "dist")
           @schematron = options[:schematron]
@@ -115,23 +121,63 @@ module Lutaml
           )
           server = WEBrick::HTTPServer.new(
             Port: @port,
+            BindAddress: @bind_address,
+            RequestTimeout: REQUEST_TIMEOUT,
+            MaxClients: 32,
             DocumentRoot: File.expand_path(@frontend_dir),
             Logger: WEBrick::Log.new($stderr, WEBrick::Log::INFO),
             AccessLog: [],
           )
           server.mount_proc "/api/validate" do |req, res|
-            handle_validate(req, res, schemas, config)
+            if authorized?(req)
+              handle_validate(req, res, schemas, config)
+            else
+              unauthorized_response(res)
+            end
           end
-          server.mount_proc "/api/json-schema" do |_req, res|
-            handle_json_schema(res, schemas)
+          server.mount_proc "/api/json-schema" do |req, res|
+            if authorized?(req)
+              handle_json_schema(res, schemas)
+            else
+              unauthorized_response(res)
+            end
           end
           verbose_output "Serving #{@package_path} on " \
-                         "http://localhost:#{@port}"
+                         "http://#{@bind_address}:#{@port}"
           server.start
         end
 
+        def authorized?(req)
+          return true if @auth_token.nil? || @auth_token.empty?
+
+          supplied = req["X-Auth-Token"].to_s
+          if supplied.empty?
+            supplied = req["Authorization"].to_s.sub(/\ABearer\s+/i, "")
+          end
+          supplied == @auth_token
+        end
+
+        def unauthorized_response(res)
+          res.status = 401
+          res["Content-Type"] = "application/json"
+          res.body = JSON.generate(error: "unauthorized")
+        end
+
         def handle_validate(req, res, schemas, config)
-          body = JSON.parse(req.body.to_s)
+          raw_body = req.body.to_s
+          if raw_body.bytesize > @max_body_bytes
+            res.status = 413
+            res["Content-Type"] = "application/json"
+            res.body = JSON.generate(
+              valid: false,
+              errors: [{
+                "code" => "request_too_large",
+                "message" => "Request body exceeds #{@max_body_bytes} bytes",
+              }],
+            )
+            return
+          end
+          body = JSON.parse(raw_body)
           content = body["instance"].to_s
           job = Lutaml::Xsd::Validation::ValidationJob.new(
             xml_content: content,

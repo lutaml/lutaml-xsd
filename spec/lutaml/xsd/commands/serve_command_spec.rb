@@ -42,8 +42,10 @@ RSpec.describe Lutaml::Xsd::Commands::ServeCommand do
     nil
   end
 
-  def with_server(&)
-    command = described_class.new(package_path, port: port, verbose: false)
+  def with_server(options = {}, &block)
+    command = described_class.new(
+      package_path, { port: port, verbose: false }.merge(options)
+    )
     thread = Thread.new { command.run }
     sleep 2
     yield
@@ -78,6 +80,36 @@ RSpec.describe Lutaml::Xsd::Commands::ServeCommand do
       body = JSON.parse(res.body)
       expect(body["valid"]).to be(false)
       expect(body["errors"].first["code"]).to eq("request_error")
+    end
+  end
+
+  it "requires the auth token when configured" do
+    with_server(auth_token: "s3cret") do
+      uri = URI("http://127.0.0.1:#{port}/api/validate")
+      payload = JSON.generate(instance: "<doc><value>1</value></doc>")
+
+      unauth = Net::HTTP.post(uri, payload,
+                              "Content-Type" => "application/json")
+      expect(unauth.code).to eq("401")
+
+      request = Net::HTTP::Post.new(uri)
+      request["Content-Type"] = "application/json"
+      request["X-Auth-Token"] = "s3cret"
+      request.body = payload
+      res = Net::HTTP.start(uri.host, uri.port) { |http| http.request(request) }
+      expect(JSON.parse(res.body)["valid"]).to be(true)
+    end
+  end
+
+  it "rejects request bodies larger than the configured limit" do
+    with_server(max_body_bytes: 10) do
+      uri = URI("http://127.0.0.1:#{port}/api/validate")
+      res = Net::HTTP.post(uri,
+                           JSON.generate(instance: "<doc><value>1</value></doc>"),
+                           "Content-Type" => "application/json")
+      expect(res.code).to eq("413")
+      expect(JSON.parse(res.body)["errors"].first["code"])
+        .to eq("request_too_large")
     end
   end
 end

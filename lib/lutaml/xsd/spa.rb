@@ -52,3 +52,11 @@ require_relative "spa/svg/document_builder"
 # SVG main coordinator
 require_relative "spa/svg/diagram_generator"
 require_relative "spa/svg/renderers/element_renderer"
+
+module Lutaml
+  module Xsd
+    module Spa
+      autoload :SvgSanitizer, "lutaml/xsd/spa/svg_sanitizer"
+    end
+  end
+end

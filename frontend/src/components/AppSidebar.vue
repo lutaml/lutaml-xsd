@@ -10,12 +10,7 @@
           class="branding-logo"
           @error="squareLogoFailed = true"
         />
-        <img
-          v-else
-          :src="uiStore.isDark ? 'https://raw.githubusercontent.com/lutaml/branding/refs/heads/main/svg/lutaml-logo_logo-icon-dark.svg' : 'https://raw.githubusercontent.com/lutaml/branding/refs/heads/main/svg/lutaml-logo_logo-icon-light.svg'"
-          alt="LutaML"
-          class="branding-logo"
-        />
+        <span v-else class="branding-logo branding-logo-fallback" aria-hidden="true">L</span>
         <div class="branding-text">
           <span class="branding-title">{{ schemaStore.metadata?.title || schemaStore.metadata?.name || 'XSD Docs' }}</span>
           <span class="branding-subtitle">{{ schemaStore.metadata?.appearance?.subtitle || 'LXR Package' }}</span>
@@ -151,11 +146,7 @@
       <!-- Generator Footer -->
       <div class="sidebar-footer">
         <a href="https://www.lutaml.org" target="_blank" rel="noopener" class="footer-brand" title="LutaML">
-          <img
-            :src="uiStore.isDark ? 'https://raw.githubusercontent.com/lutaml/branding/refs/heads/main/svg/lutaml-logo_logo-full-dark.svg' : 'https://raw.githubusercontent.com/lutaml/branding/refs/heads/main/svg/lutaml-logo_logo-full-light.svg'"
-            alt="LutaML"
-            class="lutaml-logo"
-          />
+          <span class="lutaml-logo" aria-hidden="true">LutaML</span>
         </a>
         <div class="footer-text-group">
           <span class="footer-text">
@@ -342,6 +333,16 @@ function formatDate(isoString?: string): string {
   width: 28px;
   height: 28px;
   flex-shrink: 0;
+}
+
+.branding-logo-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--color-primary);
+  color: #fff;
+  font-weight: 700;
 }
 
 .branding-text {
@@ -554,8 +555,12 @@ function formatDate(isoString?: string): string {
 }
 
 .lutaml-logo {
+  display: inline-flex;
+  align-items: center;
   height: 18px;
   flex-shrink: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
   opacity: 0.7;
 }
 
