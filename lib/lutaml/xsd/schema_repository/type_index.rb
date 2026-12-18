@@ -107,7 +107,10 @@ module Lutaml
         # @param namespace [String] The namespace URI
         # @return [Array<Hash>] List of type information hashes
         def find_all_in_namespace(namespace)
-          @index.select { |key, _| key.start_with?("{#{namespace}}") }.values
+          @index.select { |key, _| key.start_with?("{#{namespace}}") }
+            .sort_by do |key, info|
+              [info[:definition]&.name.to_s, info[:type].to_s, key.to_s]
+            end.map(&:last)
         end
 
         # Get suggestions for similar type names (for error messages)

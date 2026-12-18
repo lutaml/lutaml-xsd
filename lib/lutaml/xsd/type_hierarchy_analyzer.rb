@@ -81,6 +81,7 @@ module Lutaml
           tree: root_node.to_h,
           formats: {
             mermaid: to_mermaid(root_node),
+            dot: to_dot(root_node),
             text: to_text_tree(root_node),
           },
         }
@@ -288,6 +289,45 @@ module Lutaml
         end
 
         add_to_diagram.call(node)
+        lines.join("\n")
+      end
+
+      # Generate Graphviz DOT diagram syntax
+      # @param node [TypeHierarchyNode] The root node
+      # @return [String] DOT diagram syntax
+      def to_dot(node)
+        lines = ["digraph hierarchy {"]
+        lines << "  rankdir=TB;"
+        node_id_map = {}
+        counter = 0
+        generate_node_id = lambda do |qname|
+          node_id_map[qname] ||= begin
+            counter += 1
+            "N#{counter}"
+          end
+        end
+
+        add_to_dot = lambda do |current_node, visited = Set.new|
+          return if visited.include?(current_node.qualified_name)
+
+          visited.add(current_node.qualified_name)
+          current_id = generate_node_id.call(current_node.qualified_name)
+          label = "#{current_node.qualified_name}\\n#{current_node.category}"
+          lines << "  #{current_id} [label=\"#{label}\"];"
+          current_node.ancestors.each do |ancestor|
+            ancestor_id = generate_node_id.call(ancestor.qualified_name)
+            lines << "  #{ancestor_id} -> #{current_id};"
+            add_to_dot.call(ancestor, visited)
+          end
+          current_node.descendants.each do |descendant|
+            descendant_id = generate_node_id.call(descendant.qualified_name)
+            lines << "  #{current_id} -> #{descendant_id};"
+            add_to_dot.call(descendant, visited)
+          end
+        end
+
+        add_to_dot.call(node)
+        lines << "}"
         lines.join("\n")
       end
 

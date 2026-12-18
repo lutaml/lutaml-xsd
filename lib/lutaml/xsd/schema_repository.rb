@@ -427,23 +427,43 @@ module Lutaml
         namespace_uri = parsed[:namespace]
         local_name = parsed[:local_name]
 
-        # Get all processed schemas (including those from loaded packages)
-        all_schemas = self.all_schemas
-
+        direct = nil
         all_schemas.each_value do |schema|
-          next unless schema.target_namespace == namespace_uri
+          next if namespace_uri && schema.target_namespace != namespace_uri
 
-          grp = schema.group.find { |g| g.name == local_name }
-          return grp if grp
+          redefined = Array(schema.redefine).filter_map(&:group).flatten
+          found = redefined.find { |g| g.name == local_name }
+          return found if found
+
+          direct ||= Array(schema.group).find { |g| g.name == local_name }
         end
 
-        nil
+        direct
       end
 
-      # Find an attribute group definition by qualified name
-      # Searches across all schemas in the repository
+      # Resolve a group reference (a Group ref/name object or a QName
+      # string) against the repository, including redefined group
+      # bodies (the redefinition is the effective group).
+      #
+      # @param reference [Lutaml::Xml::Schema::Xsd::Group, String]
+      # @return [Lutaml::Xml::Schema::Xsd::Group, nil]
+      def resolve_group_reference(reference)
+        return nil if reference.nil?
+
+        if reference.is_a?(Lutaml::Xml::Schema::Xsd::Group)
+          ref = reference.ref.to_s
+          return reference if ref.strip.empty? &&
+            reference.name.to_s.match?(/\S/)
+
+          return find_group(ref)
+        end
+        find_group(reference)
+      end
+
+      # Find an attribute group definition by qualified name, including
+      # redefined attribute-group bodies.
       # @param qualified_name [String] Qualified attribute group name
-      # @return [AttributeGroup, nil] The attribute group definition or nil if not found
+      # @return [AttributeGroup, nil]
       def find_attribute_group(qualified_name)
         parsed = parse_qualified_name(qualified_name)
         return nil unless parsed
@@ -451,17 +471,148 @@ module Lutaml
         namespace_uri = parsed[:namespace]
         local_name = parsed[:local_name]
 
-        # Get all processed schemas (including those from loaded packages)
-        all_schemas = self.all_schemas
-
+        direct = nil
         all_schemas.each_value do |schema|
-          next unless schema.target_namespace == namespace_uri
+          next if namespace_uri && schema.target_namespace != namespace_uri
 
-          ag = schema.attribute_group.find { |g| g.name == local_name }
-          return ag if ag
+          redefined = Array(schema.redefine)
+            .filter_map(&:attribute_group).flatten
+          found = redefined.find { |g| g.name == local_name }
+          return found if found
+
+          direct ||= Array(schema.attribute_group)
+            .find { |g| g.name == local_name }
         end
 
-        nil
+        direct
+      end
+
+      # Resolve an attribute-group reference (an AttributeGroup object or
+      # QName string) against the repository, including redefined bodies.
+      #
+      # @param reference [Lutaml::Xml::Schema::Xsd::AttributeGroup, String]
+      # @return [Lutaml::Xml::Schema::Xsd::AttributeGroup, nil]
+      def resolve_attribute_group_reference(reference)
+        return nil if reference.nil?
+
+        if reference.is_a?(Lutaml::Xml::Schema::Xsd::AttributeGroup)
+          ref = reference.ref.to_s
+          return reference if ref.strip.empty? &&
+            reference.name.to_s.match?(/\S/)
+
+          return find_attribute_group(ref)
+        end
+        find_attribute_group(reference)
+      end
+
+      # Direct members of a substitution group head (elements whose
+      # substitutionGroup names the head).
+      #
+      # @param qualified_name [String] head element QName/Clark key
+      # @return [Array<Lutaml::Xml::Schema::Xsd::Element>]
+      def substitution_group_members(qualified_name)
+        head, head_key = substitution_group_head(qualified_name)
+        return [] unless head
+
+        index = substitution_group_index
+        Array(index[head_key]).sort_by { |element| element.name.to_s }
+      end
+
+      # Transitive substitution group closure: head followed by all
+      # descendants in deterministic name order.
+      #
+      # @param qualified_name [String] head element QName/Clark key
+      # @return [Array<Lutaml::Xml::Schema::Xsd::Element>]
+      def substitution_group_closure(qualified_name)
+        head, head_key = substitution_group_head(qualified_name)
+        return [] unless head
+
+        index = substitution_group_index
+        seen = {}.compare_by_identity
+        seen[head] = true
+        result = []
+        queue = Array(index[head_key]).dup
+        until queue.empty?
+          element = queue.shift
+          next if seen[element]
+
+          seen[element] = true
+          result << element
+          key = element_substitution_key(element)
+          queue.concat(Array(index[key])) if key
+        end
+        [head] + result.sort_by { |element| element.name.to_s }
+      end
+
+      # @return [Array(Object, Array(String, String))] head element and key
+      def substitution_group_head(qualified_name)
+        head = find_element(qualified_name)
+        return [nil, nil] unless head
+
+        key = element_key_lookup[head]
+        [head, key]
+      end
+
+      # @return [Hash{Array(String, String) => Array<Element>}]
+      def substitution_group_index
+        index = Hash.new { |hash, key| hash[key] = [] }
+        all_schemas.each_value do |schema|
+          Array(schema.element).each do |element|
+            ref = element.substitution_group.to_s.strip
+            next if ref.empty?
+
+            target_key = resolve_element_reference_key(ref, schema)
+            next unless target_key
+
+            index[target_key] << element
+          end
+        end
+        index
+      end
+
+      # @return [Hash{Integer => Array(String, String)}] object_id => key
+      def element_key_lookup
+        lookup = {}.compare_by_identity
+        all_schemas.each_value do |schema|
+          Array(schema.element).each do |element|
+            next unless element.name.to_s.match?(/\S/)
+
+            lookup[element] = [schema.target_namespace.to_s,
+                               element.name.to_s]
+          end
+        end
+        lookup
+      end
+
+      def element_substitution_key(element)
+        element_key_lookup[element]
+      end
+
+      def resolve_element_reference_key(reference, schema)
+        ref = reference.to_s.strip
+        return nil if ref.empty?
+
+        if ref.include?(":")
+          prefix, local = ref.split(":", 2)
+          uri = parse_qualified_name(ref)&.[](:namespace)
+          uri ||= namespace_for_reference_prefix(prefix, schema)
+          return nil if uri.nil? || local.to_s.empty?
+
+          return [uri.to_s, local]
+        end
+        return [schema.target_namespace.to_s, ref] if schema
+
+        [nil.to_s, ref]
+      end
+
+      def namespace_for_reference_prefix(prefix, schema)
+        uri = namespace_registry.get_uri(prefix)
+        return uri if uri
+        return schema.target_namespace.to_s if
+          schema && schema.target_namespace_prefix.to_s == prefix.to_s
+
+        declarations = schema&.xmlns_declarations
+        declarations.is_a?(Hash) ? declarations[prefix].to_s : nil
       end
 
       # Parse a qualified name into its components
@@ -644,9 +795,10 @@ module Lutaml
         all_schemas
       end
 
-      # Get all types in a namespace
+      # Get all types in a namespace, deterministically ordered by local
+      # name (then category/file path) so callers get stable output.
       # @param namespace_uri [String] The namespace URI
-      # @return [Array<Hash>] List of type information
+      # @return [Array<Hash>] sorted type information entries
       def types_in_namespace(namespace_uri)
         type_index.find_all_in_namespace(namespace_uri)
       end

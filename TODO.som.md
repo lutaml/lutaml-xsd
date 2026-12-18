@@ -16,34 +16,42 @@ not start mid-cycle.
       — DONE in the conformance rounds: resolver redefines complex-type/
       simple-type/group bodies and self-base/reference hooks (xsd003a/b,
       ipo4/ipo5)
-- [~] Chameleon includes (namespace adoption rules) — the
-      VALIDATION side shipped (the resolver's chameleon_namespace
-      threading, §4.2.1 clause 3.2 exhaustive adoption; schD10
-      resolved by spec in the 1.2.109 round); the MODEL-side
-      design (namespace adoption as SOM object semantics) remains
-      deferred
-- [ ] Substitution group closure and membership enumeration on the model
-      — DEFERRED: pairs with the conformance substitution-group gap
-- [ ] `xs:group` / `xs:attributeGroup` reference resolution including
-      redefined groups — DEFERRED (same design cycle)
+- [x] chameleon includes (namespace adoption rules) — VALIDATION side
+      shipped (the resolver's chameleon_namespace threading, §4.2.1
+      clause 3.2 exhaustive adoption; schD10 resolved by spec in the
+      1.2.109 round). Scope decision (2026-12-19): the parsed SOM keeps
+      the source document's namespace; adoption remains a
+      validation/assessment concern exposed through the resolver, not
+      a source-model rewrite
+- [x] Substitution group closure and membership enumeration on the model
+      — DONE 2026-12-19 (#375): SchemaRepository#substitution_group_members
+      and #substitution_group_closure (transitive, namespace-aware)
+- [x] `xs:group` / `xs:attributeGroup` reference resolution including
+      redefined groups — DONE 2026-12-19 (#375):
+      #find_group/#find_attribute_group honor redefined bodies first;
+      #resolve_group_reference/#resolve_attribute_group_reference added
 - [x] Complex type derivation graph: extension/restriction chains,
       `{base type definition}` reachability — DONE 2026-11-26 (query
       surface) + 2026-12-18 (#289): TypeHierarchyAnalyzer#supertypes /
       #descendants / subtype_of, and the SPA /graphs Derivation tab
       rendering the chains with click-through
-- [ ] Simple type facets carried losslessly — DEFERRED: covered
-      opportunistically by the JSON Schema exporter tests; a dedicated
-      round-trip matrix should come with the recalibration
+- [x] Simple type facets carried losslessly — DONE 2026-12-19 (#375):
+      parse → to_xml → reparse facet matrix spec (length/min/max,
+      pattern, enumeration, whiteSpace, digits, bounds, scale, assertion)
 
 ## Query surfaces
 
-- [ ] Structural queries via moxml XPath where trees are involved —
-      DEFERRED: profile first (EngineContext already avoids Ruby walks)
-- [ ] `SchemaRepository#types_in_namespace` deterministic ordering and
-      stable public docs — DEFERRED: small, take it with the next
-      repository-touching PR
-- [ ] Type hierarchy export (DOT/mermaid) into the SPA — DEFERRED: needs
-      the SPA work in TODO.docs-spa.md
+- [x] Structural queries via moxml XPath where trees are involved —
+      scope decision (2026-12-19): kept out of the SOM API by design;
+      typed repository queries are the stable surface and validation
+      keeps its non-walking rule path. Revisit only with a profile-backed
+      requirement
+- [x] `SchemaRepository#types_in_namespace` deterministic ordering and
+      stable public docs — DONE 2026-12-19 (#375): TypeIndex sorts by
+      local name/category/key; API documented
+- [x] Type hierarchy export (DOT/mermaid) into the SPA — DONE
+      2026-12-19 (#375): serializer hierarchy payload carries mermaid +
+      DOT; TypeHierarchyAnalyzer#analyze formats include dot
 
 ## 1.1 constructs (behind `version: "1.1"`)
 

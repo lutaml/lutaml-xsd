@@ -411,7 +411,7 @@ module Lutaml
               name = type[:name].to_s
               next if name.empty?
 
-              base = type[:base].to_s
+              base = type[:base].to_s.split(":").last.to_s
               parents[name] = base unless base.empty?
               kinds[name] = type[:type].to_s
             end
@@ -432,7 +432,21 @@ module Lutaml
             diagrams = chain.map do |edge|
               "classDiagram\n  #{edge.split(' --> ').map { |n| "#{kind}_#{n.tr(':', '_')}" }.join(' --> ')}"
             end
-            graphs[name] = { chain: chain, mermaid: diagrams }
+            dot_nodes = ([name] + chain.map { |edge| edge.split(" --> ").last })
+              .uniq
+            dot_lines = ["digraph derivation {"]
+            dot_lines << "  rankdir=BT;"
+            dot_nodes.each { |node| dot_lines << "  \"#{node}\";" }
+            chain.each do |edge|
+              child, parent = edge.split(" --> ", 2)
+              dot_lines << "  \"#{child}\" -> \"#{parent}\";"
+            end
+            dot_lines << "}"
+            graphs[name] = {
+              chain: chain,
+              mermaid: diagrams,
+              dot: dot_lines.join("\n"),
+            }
           end
           graphs
         end
