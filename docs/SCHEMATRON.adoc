@@ -28,7 +28,7 @@ diagnostics or `include` appear in the metanorma-family STS set.
 
 | Layer | Class | Responsibility |
 |---|---|---|
-| Parse | `Validation::SchematronRuleset` | Parses `.sch` into patterns/rules/assertions/reports/lets/namespaces |
+| Parse | `Validation::SchematronRuleset` | Parses `.sch` into patterns/rules/assertions/reports/lets/namespaces, phases (`active`/`defaultPhase`), abstract patterns/rules with `extends`, relative `<include>`, diagnostics and `<value-of>`/`<name>` message templates |
 | Evaluate | `Validation::SchematronEvaluator` | Matches rule contexts (first matching rule per pattern), evaluates tests, publishes findings |
 | Rule | `Validation::Rules::SchematronRule` | Document-scoped `ValidationRule` (`category :constraint`, `document_scoped? true`) registered by `RuleRegistry.default` when `validation.schematron.rulesets` is configured |
 | Job | `ValidationJob#validate_document_rules` | Calls `validate_document` once per parsed instance; findings use the standard `ValidationError` shape |
@@ -61,10 +61,22 @@ and lowers the XPath 2.0 forms used by the surveyed rulesets:
 - tuple sequences `(a, b)` → XPath union
 - variables from schema/pattern/rule `<let name value>`
 
-Not supported (documented limitation): `abstract` patterns,
-`<include>`, `<phase>`, `<extends>`, `<diagnostic>`/`<value-of>`
-template expansion, and arbitrary XPath 2.0 constructs beyond the listed
-profile.
+Supported structural constructs:
+- `<phase>` with `<active pattern="..."/>` and `defaultPhase`; select a
+  phase with `validation.schematron.phase` or CLI `--schematron-phase`
+- abstract `<pattern>` / abstract `<rule>` with `<extends pattern="..."/>`
+  and `<extends rule="..."/>`
+- relative `<include href="..."/>`
+- `<diagnostics>` / `<diagnostic>` attachment and `<value-of>` /
+  `<name>` message templates
+- `role` severity mapping for assert/report (error/warning/info)
+
+Still outside the expression profile (documented limitation): arbitrary
+XPath 2.0 constructs beyond the listed lowering, XSLT-specific
+`queryBinding` extensions, and diagnostic messages that require an
+external document. Unsupported expressions are reported once as an
+informational `schematron_unsupported` finding and never flip validity
+silently.
 
 ## Usage
 

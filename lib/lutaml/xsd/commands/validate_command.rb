@@ -105,9 +105,12 @@ module Lutaml
         def merge_schematron_config(config, schematron_path)
           merged = (config || {}).dup
           validation = (merged["validation"] || merged[:validation] || {}).dup
-          validation["schematron"] = {
+          schematron = {
             "rulesets" => Array(schematron_path).map(&:to_s),
           }
+          phase = options[:schematron_phase]
+          schematron["phase"] = phase if phase.to_s.match?(/\S/)
+          validation["schematron"] = schematron
           merged["validation"] = validation
           merged
         end

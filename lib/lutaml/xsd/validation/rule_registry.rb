@@ -66,7 +66,10 @@ module Lutaml
           schematron_paths = config.schematron_rulesets
           unless schematron_paths.empty?
             registry.register(
-              Rules::SchematronRule.new(rulesets: schematron_paths),
+              Rules::SchematronRule.new(
+                rulesets: schematron_paths,
+                phase: config.schematron_phase,
+              ),
             )
           end
           if config.feature_enabled?(:validate_identity_constraints)

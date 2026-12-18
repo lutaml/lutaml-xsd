@@ -53,6 +53,9 @@ module Lutaml
         option :schematron,
                type: :string,
                desc: "Path to an ISO Schematron ruleset evaluated with the schema"
+        option :schematron_phase,
+               type: :string,
+               desc: "ISO Schematron phase to activate"
         def validate(*args)
           if args.length < 2
             error "Usage: lutaml-xsd xml validate FILES SCHEMA [options]"
