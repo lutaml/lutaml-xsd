@@ -9,3 +9,4 @@ inherit_from:
 
 AllCops:
   NewCops: disable
+  TargetRubyVersion: 3.0

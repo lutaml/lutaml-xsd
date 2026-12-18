@@ -33,7 +33,7 @@ module Lutaml
           end
 
           def overlaps?(other)
-            names.intersect?(other.names) ||
+            (names & other.names).any? ||
               wildcards.any? { |w| other.wildcards.any? { |o| wildcard_overlap?(w, o) } } ||
               wildcards.any? { |w| other.names.any? { |name| wildcard_admits?(w, name) } } ||
               other.wildcards.any? { |w| names.any? { |name| wildcard_admits?(w, name) } }

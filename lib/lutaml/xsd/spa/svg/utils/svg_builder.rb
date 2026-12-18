@@ -47,8 +47,8 @@ module Lutaml
               element("text", attributes.merge(x: x, y: y), escape_xml(content))
             end
 
-            def self.group(attributes = {}, &)
-              element("g", attributes, &)
+            def self.group(attributes = {}, &block)
+              element("g", attributes, &block)
             end
 
             def self.polygon(points, attributes = {})

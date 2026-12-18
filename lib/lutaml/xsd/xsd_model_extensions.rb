@@ -139,8 +139,8 @@ module Lutaml
         # entities for every parse (including nested include/import
         # documents loaded by the model layer).
         module ParsePreprocessing
-          def parse(xsd, **)
-            super(Lutaml::Xsd::XmlEncoding.decode(xsd), **)
+          def parse(xsd, **kwargs)
+            super(Lutaml::Xsd::XmlEncoding.decode(xsd), **kwargs)
           end
         end
 

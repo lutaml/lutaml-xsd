@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "set"
 require "lutaml"
 
 module Lutaml
@@ -82,8 +83,8 @@ module Lutaml
     # @param xsd [String] XSD content
     # @param location [String, nil] base location for import/include paths
     # @return [Lutaml::Xml::Schema::Xsd::Schema]
-    def self.parse(xsd, **)
-      Xml::Schema::Xsd.parse(XmlEncoding.decode(xsd), **)
+    def self.parse(xsd, **kwargs)
+      Xml::Schema::Xsd.parse(XmlEncoding.decode(xsd), **kwargs)
     end
   end
 end

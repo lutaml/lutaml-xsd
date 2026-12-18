@@ -170,8 +170,8 @@ module Lutaml
         #
         # @yield Block to execute in element context
         # @return [Object] Result of the block
-        def with_context(&)
-          @navigator.with_element(self, &)
+        def with_context(&block)
+          @navigator.with_element(self, &block)
         end
 
         # Check if element is in a namespace
