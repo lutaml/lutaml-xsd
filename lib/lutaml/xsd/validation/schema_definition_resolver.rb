@@ -256,7 +256,10 @@ module Lutaml
         #
         # @param declaration [Lutaml::Xml::Schema::Xsd::Element]
         # @return [Array<Object>]
-        def assertions_for_declaration(declaration)
+        AssertionEntry = Struct.new(:assertion, :simple_facet,
+                                    keyword_init: true)
+
+        def assertion_entries_for_declaration(declaration)
           return [] unless
             declaration.is_a?(Lutaml::Xml::Schema::Xsd::Element)
 
@@ -268,6 +271,10 @@ module Lutaml
             0,
           )
           result
+        end
+
+        def assertions_for_declaration(declaration)
+          assertion_entries_for_declaration(declaration).map(&:assertion)
         end
 
         # The attribute group named by the owning schema's
@@ -1338,14 +1345,23 @@ module Lutaml
           when Lutaml::Xml::Schema::Xsd::SimpleType
             collect_simple_type_assertions(type, result, seen, depth)
           when Lutaml::Xml::Schema::Xsd::RestrictionSimpleType
-            result.concat(Array(type.assertion))
+            append_assertions(result, type.assertion, simple_facet: true)
             collect_simple_assertion_base(type, result, seen, depth)
           when Lutaml::Xml::Schema::Xsd::ExtensionSimpleContent,
                Lutaml::Xml::Schema::Xsd::RestrictionSimpleContent,
                Lutaml::Xml::Schema::Xsd::ExtensionComplexContent,
                Lutaml::Xml::Schema::Xsd::RestrictionComplexContent
-            result.concat(Array(type.assert))
+            append_assertions(result, type.assert, simple_facet: false)
             collect_part_base(type.base, nil, result, seen, depth)
+          end
+        end
+
+        def append_assertions(result, assertions, simple_facet:)
+          Array(assertions).each do |assertion|
+            result << AssertionEntry.new(
+              assertion: assertion,
+              simple_facet: simple_facet,
+            )
           end
         end
 
@@ -1386,7 +1402,7 @@ module Lutaml
 
         # @return [void]
         def collect_complex_assertions(type, result, seen, depth)
-          result.concat(Array(type.assert))
+          append_assertions(result, type.assert, simple_facet: false)
           Array(type.attribute).each do |attr|
             collect_attribute_assertions(attr, result, seen, depth)
           end
@@ -1395,7 +1411,7 @@ module Lutaml
 
           parts = Array(content.extension) + Array(content.restriction)
           parts.each do |part|
-            result.concat(Array(part.assert))
+            append_assertions(result, part.assert, simple_facet: false)
             Array(part.attribute).each do |attr|
               collect_attribute_assertions(attr, result, seen, depth)
             end
