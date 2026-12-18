@@ -22,8 +22,8 @@ module Lutaml
             styles_path ||= default_styles_path
             rules_path ||= default_rules_path
 
-            styles = YAML.load_file(styles_path)
-            rules = File.exist?(rules_path) ? YAML.load_file(rules_path) : {}
+            styles = SafeYaml.load_file(styles_path)
+            rules = File.exist?(rules_path) ? SafeYaml.load_file(rules_path) : {}
 
             new(styles, rules)
           end

@@ -89,7 +89,8 @@ module Lutaml
       def deserialize_schema(data, format)
         case format
         when :marshal
-          Marshal.load(data)
+          raise Error, "Marshal deserialization is disabled for untrusted " \
+                       "packages; rebuild the package with a safe format"
         when :json
           Lutaml::Xml::Schema::Xsd::Schema.from_json(data)
         when :yaml

@@ -89,6 +89,9 @@ module Lutaml
           # Read and validate ZIP structure
           Zip::File.open(zip_path) do |zipfile|
             zipfile.each do |entry|
+              unless SafeZip.safe_entry_path?(".", entry.name)
+                errors << "Unsafe package entry path: #{entry.name}"
+              end
               case entry.name
               when "metadata.yaml"
                 has_metadata = true
@@ -365,10 +368,10 @@ module Lutaml
         # Extract package contents to temporary directory
         Zip::File.open(zip_path) do |zipfile|
           zipfile.each do |entry|
+            extract_path = SafeZip.safe_entry_path(temp_dir, entry.name)
             # Skip directory entries (they're created automatically by mkdir_p)
             next if entry.directory?
 
-            extract_path = File.join(temp_dir, entry.name)
             FileUtils.mkdir_p(File.dirname(extract_path))
 
             # Extract file content directly using explicit file I/O
@@ -378,7 +381,7 @@ module Lutaml
 
             # Categorize extracted files
             if entry.name == "metadata.yaml"
-              metadata = YAML.load_file(extract_path)
+              metadata = SafeYaml.load_file(extract_path)
             elsif entry.name.start_with?("schemas/")
               schema_files << extract_path
             elsif entry.name.start_with?("schemas_data/")
@@ -646,6 +649,18 @@ format, namespace_mappings)
 metadata)
         serialization_format = (metadata["serialization_format"] || "parse").to_sym
         return if serialization_format == :parse
+
+        if serialization_format == :marshal
+          # Marshal data is never deserialized from packages (untrusted
+          # Ruby object graphs can execute code). Legacy marshal
+          # packages carry their XSD sources; parse those instead.
+          if repository.files.nil? || repository.files.empty?
+            raise Error, "Package uses disabled marshal serialization and " \
+                         "contains no XSD sources to parse"
+          end
+          repository.parse
+          return
+        end
 
         builder = PackageBuilder.new(
           PackageConfiguration.new(

@@ -14,6 +14,13 @@ module Lutaml
     # entities (TypeLibrary-URI-RFC3986.xsd), so attribute values must
     # carry the replacement text.
     module XmlEncoding
+      class EntityExpansionError < Error; end
+
+      MAX_EXPANDED_BYTES = 10 * 1024 * 1024
+      MAX_ENTITY_REPLACEMENTS = 1_000_000
+      MAX_ENTITY_DECLARATIONS = 10_000
+      MAX_EXPANSION_PASSES = 100
+
       UTF_8_BOM = "\xEF\xBB\xBF"
       UTF_16LE_BOM = "\xFF\xFE"
       UTF_16BE_BOM = "\xFE\xFF"
@@ -59,7 +66,10 @@ module Lutaml
       #
       # @param text [String]
       # @return [String]
-      def expand_internal_entities(text)
+      def expand_internal_entities(text, max_bytes: MAX_EXPANDED_BYTES,
+max_replacements: MAX_ENTITY_REPLACEMENTS,
+max_declarations: MAX_ENTITY_DECLARATIONS,
+max_passes: MAX_EXPANSION_PASSES)
         return text unless text.include?("<!ENTITY")
 
         span = internal_subset_span(text)
@@ -71,17 +81,46 @@ module Lutaml
         end
         return text if declarations.empty?
 
+        if declarations.size > max_declarations
+          raise EntityExpansionError,
+                "Entity declarations exceed limit (#{max_declarations})"
+        end
+
         names = declarations.keys.sort_by { |name| -name.length }
         pattern = /&(#{names.map { |name| Regexp.escape(name) }.join('|')});/
         body = text[0...span[2]] + text[(span[3] + 1)..]
         expanded = body
-        100.times do
+        replacements = 0
+        seen = { expanded => true }
+        converged = false
+        max_passes.times do
           replaced = expanded.gsub(pattern) do
+            replacements += 1
+            if replacements > max_replacements
+              raise EntityExpansionError,
+                    "Entity expansion replacements exceed limit " \
+                    "(#{max_replacements})"
+            end
             declarations[Regexp.last_match(1)]
           end
-          break if replaced == expanded
+          if replaced == expanded
+            converged = true
+            break
+          end
+          if replaced.bytesize > max_bytes
+            raise EntityExpansionError,
+                  "Entity expansion exceeds #{max_bytes} bytes"
+          end
+          if seen[replaced]
+            raise EntityExpansionError, "Cyclic internal entity declaration"
+          end
 
+          seen[replaced] = true
           expanded = replaced
+        end
+        unless converged
+          raise EntityExpansionError,
+                "Entity expansion did not converge in #{max_passes} passes"
         end
         expanded
       end

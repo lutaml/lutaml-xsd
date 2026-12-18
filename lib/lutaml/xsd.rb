@@ -65,6 +65,8 @@ module Lutaml
   module Xsd
     autoload :SchemaDiff, "lutaml/xsd/schema_diff"
     autoload :ModelExporter, "lutaml/xsd/model_exporter"
+    autoload :SafeYaml, "lutaml/xsd/safe_yaml"
+    autoload :SafeZip, "lutaml/xsd/safe_zip"
   end
 end
 
