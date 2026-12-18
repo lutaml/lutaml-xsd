@@ -39,22 +39,44 @@ module Lutaml
       # Internal state (not serialized)
       attr_reader :lazy_load
 
+      # Process-wide serialization around mutations of lutaml-model's
+      # global processed_schemas cache. Repository readers use their
+      # scoped snapshots; the global cache remains a compatibility
+      # transport for lutaml-model's nested import/include resolution.
+      GLOBAL_CACHE_MONITOR = Monitor.new
+
+      class << self
+        def with_global_schema_cache(&block)
+          GLOBAL_CACHE_MONITOR.synchronize(&block)
+        end
+      end
+
       # The schemas THIS repository parsed, by source path. The global
       # processed_schemas cache is process-wide and shared across
-      # repositories — consumers that must not see foreign schemas
-      # (the schema diff) scope by this map.
-      attr_reader :owned_schemas
+      # repositories — consumers scope by this repository-owned map.
+      def owned_schemas
+        schema_mutex.synchronize { (@owned_schemas || {}).dup }
+      end
 
       # Registers the schema under the repository's ownership and in
-      # the global cache.
+      # the global cache (under the global cache monitor).
       #
       # @param path [String]
       # @param schema [Lutaml::Xml::Schema::Xsd::Schema]
       # @return [void]
       def register_owned_schema(path, schema)
-        @owned_schemas ||= {}
-        @owned_schemas[path] = schema
-        Lutaml::Xml::Schema::Xsd::Schema.schema_processed(path, schema)
+        key = path.to_s
+        schema_mutex.synchronize do
+          @owned_schemas ||= {}
+          @owned_schemas[key] = schema
+        end
+        self.class.with_global_schema_cache do
+          Lutaml::Xml::Schema::Xsd::Schema.schema_processed(key, schema)
+        end
+      end
+
+      def schema_mutex
+        @schema_mutex ||= Mutex.new
       end
 
       def initialize(**attributes)
@@ -598,10 +620,11 @@ module Lutaml
         validator.validate
       end
 
-      # Get all processed schemas including imported/included schemas
-      # @return [Hash] All schemas from the global processed_schemas cache
+      # Get this repository's schemas (including imported/included
+      # schemas captured during its parse), scoped and thread-safe.
+      # @return [Hash] snapshot of this repository's schema map
       def all_schemas
-        Lutaml::Xml::Schema::Xsd::Schema.processed_schemas
+        owned_schemas
       end
 
       # The file a schema was parsed from (processed_schemas is keyed by
@@ -1071,22 +1094,48 @@ module Lutaml
         return unless File.exist?(file_path)
 
         ext = File.extname(file_path).downcase
-        parsed_schema = if %w[.rng .rnc].include?(ext)
-                          parse_rng_schema(file_path)
-                        else
-                          parse_xsd_schema(file_path, glob_mappings)
-                        end
-
-        parsed_schemas.set(file_path, parsed_schema)
-
-        # Register in global cache for cross-repository access, and
-        # record ownership for repository-scoped consumers
-        register_owned_schema(file_path, parsed_schema)
+        self.class.with_global_schema_cache do
+          schema = if %w[.rng .rnc].include?(ext)
+                     parse_rng_schema(file_path)
+                   else
+                     parse_xsd_schema(file_path, glob_mappings)
+                   end
+          parsed_schemas.set(file_path, schema)
+          register_owned_schema(file_path, schema)
+          capture_nested_schemas(schema)
+        end
       rescue StandardError => e
         warn "Warning: Failed to parse schema #{file_path}: #{e.message}"
         # Parse errors are expected for schemas with unresolvable imports
         # The schema still gets added to Schema.processed_schemas by Lutaml::Xml::Schema::Xsd.parse
         # even if import resolution fails, so local types may still be indexed
+      end
+
+      # Walk the imported/included/redefined schema graph and register
+      # nested schema objects under this repository's ownership. Nested
+      # documents are the same objects lutaml-model stores in the
+      # process-global cache; their source path is recovered by identity.
+      #
+      # @param schema [Lutaml::Xml::Schema::Xsd::Schema]
+      # @return [void]
+      def capture_nested_schemas(schema, visited = {}.compare_by_identity)
+        return if schema.nil? || visited[schema]
+
+        visited[schema] = true
+        path = self.class.with_global_schema_cache do
+          Lutaml::Xml::Schema::Xsd::Schema.processed_schemas
+            .find { |_location, candidate| candidate.equal?(schema) }&.first
+        end
+        if path && !schema_mutex.synchronize { @owned_schemas&.key?(path) }
+          register_owned_schema(path, schema)
+        end
+        %i[import include redefine].each do |kind|
+          Array(schema.public_send(kind)).each do |nested|
+            next unless nested.is_a?(Lutaml::Xml::Schema::Xsd::Schema)
+
+            capture_nested_schemas(nested, visited)
+          end
+        end
       end
 
       # Parse an XSD schema file
@@ -1158,10 +1207,18 @@ module Lutaml
           parsed_schemas.delete(old_path)
         end
 
+        schema_mutex.synchronize do
+          if @owned_schemas&.key?(old_path)
+            @owned_schemas[new_path] = @owned_schemas.delete(old_path)
+          end
+        end
+
         # Update global cache
-        cached = Lutaml::Xml::Schema::Xsd::Schema.processed_schemas
-        if cached.key?(old_path)
-          cached[new_path] = cached.delete(old_path)
+        self.class.with_global_schema_cache do
+          cached = Lutaml::Xml::Schema::Xsd::Schema.processed_schemas
+          if cached.key?(old_path)
+            cached[new_path] = cached.delete(old_path)
+          end
         end
       end
 

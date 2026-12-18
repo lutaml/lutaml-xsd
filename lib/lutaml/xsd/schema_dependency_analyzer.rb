@@ -16,7 +16,7 @@ module Lutaml
       # @param depth [Integer, nil] Maximum depth (nil for unlimited)
       # @return [Array<Hash>] Tree structure
       def build_dependency_tree(entrypoints, depth: nil)
-        package.load_repository
+        @repository = package.load_repository
         visited = Set.new
 
         entrypoints.map do |entrypoint|
@@ -93,7 +93,7 @@ module Lutaml
       def find_imported_schema(import)
         return nil unless import.schema_path
 
-        all_schemas = Lutaml::Xml::Schema::Xsd::Schema.processed_schemas
+        all_schemas = @repository.all_schemas
 
         # Try to find by schema location
         schema = all_schemas[import.schema_path]
@@ -113,7 +113,7 @@ module Lutaml
       def find_included_schema(include)
         return nil unless include.schema_path
 
-        all_schemas = Lutaml::Xml::Schema::Xsd::Schema.processed_schemas
+        all_schemas = @repository.all_schemas
         all_schemas[include.schema_path]
       end
 
@@ -121,7 +121,7 @@ module Lutaml
       # @param schema [Schema] Schema to find filename for
       # @return [String] Filename
       def find_schema_filename(schema)
-        all_schemas = Lutaml::Xml::Schema::Xsd::Schema.processed_schemas
+        all_schemas = @repository.all_schemas
 
         all_schemas.each do |location, s|
           return File.basename(location) if s == schema

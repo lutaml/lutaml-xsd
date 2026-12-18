@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "set"
+require "monitor"
 require "lutaml"
 
 module Lutaml

@@ -75,9 +75,8 @@ RSpec.describe Lutaml::Xsd::SchemaClassifier do
 
       before do
         # Clear and setup processed schemas
-        Lutaml::Xml::Schema::Xsd::Schema.reset_processed_schemas
-        Lutaml::Xml::Schema::Xsd::Schema.schema_processed(schema1_path, schema1)
-        Lutaml::Xml::Schema::Xsd::Schema.schema_processed(schema2_path, schema2)
+        repository.register_owned_schema(schema1_path, schema1)
+        repository.register_owned_schema(schema2_path, schema2)
         repository.instance_variable_set(:@files, [schema1_path])
       end
 
