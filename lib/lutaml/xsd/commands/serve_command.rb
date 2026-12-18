@@ -27,6 +27,7 @@ module Lutaml
           @frontend_dir = options[:frontend_dir] ||
             File.join(__dir__, "..", "..", "..", "..", "frontend", "dist")
           @schematron = options[:schematron]
+          @schematron_phase = options[:schematron_phase]
           super(options)
         end
 
@@ -114,9 +115,11 @@ module Lutaml
 
           config_hash = {}
           if @schematron
-            config_hash["validation"] = {
-              "schematron" => { "rulesets" => [@schematron] },
-            }
+            schematron = { "rulesets" => [@schematron] }
+            if @schematron_phase.to_s.match?(/\S/)
+              schematron["phase"] = @schematron_phase
+            end
+            config_hash["validation"] = { "schematron" => schematron }
           end
           config = Lutaml::Xsd::Validation::ValidationConfiguration.new(
             config_hash,

@@ -19,10 +19,14 @@ module Lutaml
 
         XSD_NAMESPACE = "http://www.w3.org/2001/XMLSchema"
         XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace"
+        QUOTES = ["'", '"'].freeze
+        OPEN_BRACKETS = ["(", "["].freeze
+        CLOSE_BRACKETS = [")", "]"].freeze
 
-        def initialize(rulesets, repository: nil)
+        def initialize(rulesets, repository: nil, phase: nil)
           @rulesets = Array(rulesets)
           @repository = repository
+          @phase = phase
           @unsupported = Set.new
         end
 
@@ -38,7 +42,7 @@ module Lutaml
         private
 
         def evaluate_ruleset(ruleset, document, collector)
-          ruleset.patterns.each do |pattern|
+          ruleset.patterns_for_phase(@phase).each do |pattern|
             next unless pattern
 
             claimed = Set.new
@@ -86,7 +90,8 @@ module Lutaml
 
         def build_bindings(node, ruleset, pattern, rule, namespaces)
           bindings = {}
-          [ruleset.lets, pattern.lets, rule.lets].each do |lets|
+          [ruleset.lets, ruleset.phase_lets(@phase), pattern.lets,
+           rule.lets].each do |lets|
             Array(lets).each do |let|
               next if let.name.to_s.empty?
 
@@ -113,16 +118,20 @@ module Lutaml
             fire = assertion.kind == :report ? holds : !holds
             next unless fire
 
-            emit_finding(collector, ruleset, pattern, rule, assertion, path)
+            emit_finding(collector, ruleset, pattern, rule, assertion, path,
+                         node, bindings)
           rescue UnsupportedExpression => e
             record_unsupported(collector, ruleset, assertion, path, e)
           end
         end
 
-        def emit_finding(collector, ruleset, pattern, _rule, assertion, path)
+        def emit_finding(collector, ruleset, pattern, _rule, assertion, path,
+                         node = nil, bindings = {})
           id = assertion.id.to_s
           kind = assertion.kind == :report ? "report" : "assert"
-          message = assertion.message.to_s
+          message = render_assertion_message(
+            assertion, ruleset, node, bindings
+          )
           if message.empty?
             message = "Schematron #{kind} failed: #{assertion.test}"
           end
@@ -145,6 +154,69 @@ module Lutaml
               },
             ),
           )
+        end
+
+        def render_assertion_message(assertion, ruleset, node, bindings)
+          message = render_template(
+            assertion.message_parts, assertion.message,
+            node, ruleset.namespaces, bindings
+          )
+          diagnostics = Array(assertion.diagnostics).filter_map do |diag_id|
+            diagnostic = ruleset.diagnostics[diag_id.to_s]
+            next unless diagnostic
+
+            text = render_template(
+              diagnostic.message_parts, diagnostic.message,
+              node, ruleset.namespaces, bindings
+            )
+            text unless text.empty?
+          end
+          return message if diagnostics.empty?
+
+          if message.empty?
+            diagnostics.join("; ")
+          else
+            "#{message} (#{diagnostics.join('; ')})"
+          end
+        end
+
+        def render_template(parts, plain_message, node, namespaces, bindings)
+          has_parts = parts&.any? do |kind, value|
+            kind != :text || value.to_s.match?(/\S/)
+          end
+          return plain_message.to_s.strip unless has_parts
+
+          rendered = parts.map do |kind, value|
+            case kind
+            when :text
+              value.to_s
+            when :name
+              node_name(node)
+            when :value_of
+              evaluate_value_of(node, value.to_s, namespaces, bindings)
+            else
+              ""
+            end
+          end.join
+          rendered.gsub(/\s+/, " ").strip
+        end
+
+        def node_name(node)
+          return "" unless node
+
+          node.name.to_s
+        rescue StandardError
+          ""
+        end
+
+        def evaluate_value_of(node, expression, namespaces, bindings)
+          return "" unless node && !expression.strip.empty?
+
+          text = normalize_expression(expression, node, bindings)
+          lowered = lower_leaf_expression(text)
+          xpath_string(xpath_eval(node, "string(#{lowered})", namespaces))
+        rescue UnsupportedExpression
+          ""
         end
 
         def assert_severity(role)
@@ -421,7 +493,7 @@ module Lutaml
               rebuilt << char
               quote = nil if char == quote
               index += 1
-            elsif ["'", '"'].include?(char)
+            elsif QUOTES.include?(char)
               quote = char
               rebuilt << char
               index += 1
@@ -469,7 +541,7 @@ module Lutaml
             if quote
               output << char
               quote = nil if char == quote
-            elsif ["'", '"'].include?(char)
+            elsif QUOTES.include?(char)
               quote = char
               output << char
             elsif char == "("
@@ -480,7 +552,7 @@ module Lutaml
             elsif char == "["
               stack << "index"
               output << char
-            elsif [")", "]"].include?(char)
+            elsif CLOSE_BRACKETS.include?(char)
               stack.pop
               output << char
             elsif char == "," && stack.last == "tuple"
@@ -514,7 +586,7 @@ module Lutaml
               if char == quote
                 quote = nil
               end
-            elsif ["'", '"'].include?(char)
+            elsif QUOTES.include?(char)
               result << yield(segment) if block_given?
               segment = +""
               quote = char
@@ -546,7 +618,7 @@ module Lutaml
               result << char
               quote = nil if char == quote
               index += 1
-            elsif ["'", '"'].include?(char)
+            elsif QUOTES.include?(char)
               quote = char
               result << char
               index += 1
@@ -602,11 +674,11 @@ module Lutaml
             char = text[index]
             if quote
               quote = nil if char == quote
-            elsif ["'", '"'].include?(char)
+            elsif QUOTES.include?(char)
               quote = char
-            elsif ["(", "["].include?(char)
+            elsif OPEN_BRACKETS.include?(char)
               stack << char
-            elsif [")", "]"].include?(char)
+            elsif CLOSE_BRACKETS.include?(char)
               opening = char == ")" ? "(" : "["
               return nil unless stack.last == opening
 
@@ -629,14 +701,14 @@ module Lutaml
               index += 1
               next
             end
-            if ["'", '"'].include?(char)
+            if QUOTES.include?(char)
               quote = char
               index += 1
               next
             end
-            if ["(", "["].include?(char)
+            if OPEN_BRACKETS.include?(char)
               depth += 1
-            elsif [")", "]"].include?(char)
+            elsif CLOSE_BRACKETS.include?(char)
               depth -= 1
             end
             if depth.zero? && keyword_at?(text, index, keyword)
@@ -673,14 +745,14 @@ module Lutaml
               index += 1
               next
             end
-            if ["'", '"'].include?(char)
+            if QUOTES.include?(char)
               quote = char
               index += 1
               next
             end
-            if ["(", "["].include?(char)
+            if OPEN_BRACKETS.include?(char)
               depth += 1
-            elsif [")", "]"].include?(char)
+            elsif CLOSE_BRACKETS.include?(char)
               depth -= 1
             end
             if depth.zero? && keyword_at?(text, index, keyword)
@@ -708,14 +780,14 @@ module Lutaml
               index += 1
               next
             end
-            if ["'", '"'].include?(char)
+            if QUOTES.include?(char)
               quote = char
               index += 1
               next
             end
-            if ["(", "["].include?(char)
+            if OPEN_BRACKETS.include?(char)
               depth += 1
-            elsif [")", "]"].include?(char)
+            elsif CLOSE_BRACKETS.include?(char)
               depth -= 1
             end
             if depth.zero? && text[index, operator.length] == operator
@@ -771,7 +843,7 @@ module Lutaml
           text.each_char do |char|
             if quote
               quote = nil if char == quote
-            elsif ["'", '"'].include?(char)
+            elsif QUOTES.include?(char)
               quote = char
               result << " "
             else
@@ -802,7 +874,7 @@ module Lutaml
             if quote
               result << char
               quote = nil if char == quote
-            elsif ["'", '"'].include?(char)
+            elsif QUOTES.include?(char)
               quote = char
               result << char
             elsif char == "["

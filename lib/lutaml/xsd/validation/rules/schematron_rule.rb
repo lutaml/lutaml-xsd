@@ -13,6 +13,7 @@ module Lutaml
 
           def initialize(options = {})
             super
+            @phase = options[:phase] || options[:schematron_phase]
             paths = options[:rulesets] || options[:schematron_rulesets] || []
             @rulesets = Array(paths).map do |entry|
               if entry.is_a?(SchematronRuleset)
@@ -42,8 +43,9 @@ module Lutaml
           end
 
           def validate_document(document, collector, repository: nil)
-            SchematronEvaluator.new(@rulesets, repository: repository)
-              .evaluate(document, collector)
+            SchematronEvaluator.new(
+              @rulesets, repository: repository, phase: @phase
+            ).evaluate(document, collector)
           end
         end
       end

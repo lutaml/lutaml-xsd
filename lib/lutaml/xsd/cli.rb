@@ -167,6 +167,9 @@ module Lutaml
       option :schematron,
              type: :string,
              desc: "Path to an ISO Schematron ruleset evaluated with the schema"
+      option :schematron_phase,
+             type: :string,
+             desc: "ISO Schematron phase to activate"
       def serve(package_path)
         Commands::ServeCommand.new(package_path, options).run
       end

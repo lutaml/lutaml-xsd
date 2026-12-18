@@ -119,6 +119,15 @@ module Lutaml
           Array(value).compact.map(&:to_s).reject(&:empty?)
         end
 
+        # Optional Schematron phase (validation.schematron.phase) for
+        # phase-gated pattern selection.
+        #
+        # @return [String, nil]
+        def schematron_phase
+          value = get_nested("validation", "schematron", "phase")
+          value.to_s.empty? ? nil : value.to_s
+        end
+
         # Get error reporting verbosity level
         #
         # @return [Symbol] :minimal, :normal, :verbose, or :debug
