@@ -10,7 +10,7 @@ export interface SchemaData {
   metadata: PackageMetadata
   schemas: Schema[]
   namespaces: Namespace[]
-  hierarchy?: Record<string, { chain: string[]; mermaid: string[] }>
+  hierarchy?: Record<string, { chain: string[]; mermaid: string[]; dot?: string }>
   usage?: Record<string, UsageRef[]>
   dependencies?: DependencyGraph
   coverage?: CoverageData
