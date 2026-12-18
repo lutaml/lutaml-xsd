@@ -40,6 +40,8 @@ module Lutaml
           attributes groups attribute_groups
         ].freeze
 
+        XSD_NAMESPACE = "http://www.w3.org/2001/XMLSchema"
+
         attr_reader :repository, :config, :package
 
         # Initialize schema serializer
@@ -72,14 +74,329 @@ module Lutaml
             [k.is_a?(String) ? k.to_sym : k, v]
           end
           schemas_data = serialize_schemas
+          namespaces_data = build_namespaces
           {
             metadata: metadata_hash,
             schemas: schemas_data,
-            namespaces: build_namespaces,
+            namespaces: namespaces_data,
             index: build_index,
             hierarchy: build_hierarchy_graphs(schemas_data),
             usage: build_usage_graph(schemas_data),
+            dependencies: build_dependency_graph(schemas_data),
+            coverage: build_coverage(schemas_data, namespaces_data),
           }
+        end
+
+        # Schema-level dependency graph: which schema imports or includes
+        # which other schema in the package. Targets are matched against
+        # the serialized schemas by file basename / schema location and,
+        # for imports, by target namespace.
+        def build_dependency_graph(schemas_data)
+          by_basename = {}
+          by_namespace = {}
+          schemas_data.each do |schema|
+            file_path = schema[:file_path].to_s
+            unless file_path.empty?
+              by_basename[File.basename(file_path).downcase] = schema
+            end
+            namespace = schema[:namespace].to_s
+            next if namespace.empty?
+
+            by_namespace[namespace] ||= schema
+          end
+
+          edges = []
+          schemas_data.each do |schema|
+            Array(schema[:imports]).each do |import|
+              location = import[:schema_location].to_s
+              target = dependency_target(
+                location, import[:namespace], by_basename, by_namespace
+              )
+              edges << dependency_edge(schema, "import", target, location,
+                                       import[:namespace])
+            end
+            Array(schema[:includes]).each do |include|
+              location = include[:schema_location].to_s
+              target = dependency_target(location, nil, by_basename,
+                                         by_namespace)
+              edges << dependency_edge(schema, "include", target, location,
+                                       nil)
+            end
+          end
+
+          edges.sort_by! do |edge|
+            [edge[:from_name].to_s, edge[:kind].to_s,
+             edge[:to_name].to_s, edge[:schema_location].to_s]
+          end
+          { edges: edges }
+        end
+
+        def dependency_target(location, namespace, by_basename, by_namespace)
+          unless location.empty?
+            base = File.basename(location).downcase
+            target = by_basename[base]
+            return target if target
+          end
+          return nil if namespace.to_s.empty?
+
+          by_namespace[namespace.to_s]
+        end
+
+        def dependency_edge(schema, kind, target, location, namespace)
+          {
+            from: schema[:id],
+            from_name: schema[:name],
+            kind: kind,
+            to: target ? target[:id] : nil,
+            to_name: target ? target[:name] : nil,
+            to_namespace: target ? target[:namespace] : namespace,
+            schema_location: location.empty? ? nil : location,
+          }
+        end
+
+        # Coverage view payload: types reachable from the package's
+        # entrypoint element declarations, wired to CoverageAnalyzer
+        # when the repository carries its type index (the live package
+        # path) and computed from the serialized payload otherwise.
+        def build_coverage(schemas_data, namespaces_data)
+          context = coverage_resolution_context(schemas_data, namespaces_data)
+          entry_types = coverage_entry_types(schemas_data, context)
+          report = @repository.analyze_coverage(entry_types: entry_types)
+          return report.to_h if report.total_types.positive?
+
+          payload_coverage(schemas_data, context, entry_types)
+        rescue StandardError
+          context ||= coverage_resolution_context(schemas_data,
+                                                  namespaces_data)
+          entry_types ||= coverage_entry_types(schemas_data, context)
+          payload_coverage(schemas_data, context, entry_types)
+        end
+
+        def coverage_resolution_context(schemas_data, namespaces_data)
+          prefix_map = {}
+          Array(namespaces_data).each do |namespace|
+            next unless namespace.is_a?(Hash)
+
+            prefix = namespace[:prefix] || namespace["prefix"]
+            uri = namespace[:uri] || namespace["uri"]
+            prefix_map[prefix.to_s] = uri.to_s if prefix && uri
+          end
+
+          local_index = Hash.new { |hash, key| hash[key] = [] }
+          schema_types = {}.compare_by_identity
+          schemas_data.each do |schema|
+            names = (Array(schema[:complex_types]) +
+              Array(schema[:simple_types]))
+              .filter_map do |type|
+                name = type[:name].to_s
+                name.empty? ? nil : name
+              end
+            schema_types[schema] = Set.new(names)
+            names.each do |name|
+              key = clark_key(schema, name)
+              local_index[name] << key if key
+            end
+          end
+
+          {
+            prefix_map: prefix_map,
+            local_index: local_index,
+            schema_types: schema_types,
+          }
+        end
+
+        def coverage_entry_types(schemas_data, context)
+          entry_schemas = schemas_data.select { |schema| schema[:is_entrypoint] }
+          entry_schemas = schemas_data if entry_schemas.empty?
+
+          entry_types = entry_schemas.flat_map do |schema|
+            Array(schema[:elements]).filter_map do |element|
+              clark_reference(element[:type], schema, context)
+            end
+          end.uniq
+          return entry_types unless entry_types.empty?
+
+          schemas_data.flat_map { |schema| named_type_keys(schema) }.uniq
+        end
+
+        def named_type_keys(schema)
+          (Array(schema[:complex_types]) + Array(schema[:simple_types]))
+            .filter_map { |type| clark_key(schema, type[:name]) }
+        end
+
+        def clark_reference(reference, schema, context)
+          ref = reference.to_s.strip
+          return nil if ref.empty?
+          return nil if ref.start_with?("xs:", "xsd:")
+
+          if ref.include?(":")
+            prefix, local = ref.split(":", 2)
+            return nil if local.to_s.empty?
+
+            prefix_map = context[:prefix_map]
+            uri = prefix_map[prefix.to_s]
+            if (uri.nil? || uri.empty?) && schema[:prefix].to_s == prefix.to_s
+              uri = schema[:namespace].to_s
+            end
+            if uri.nil? || uri.empty?
+              return clark_key(schema, local) if
+                context[:schema_types][schema]&.include?(local)
+
+              keys = context[:local_index][local].uniq
+              return keys.size == 1 ? keys.first : nil
+            end
+            return nil if uri == XSD_NAMESPACE
+
+            "{#{uri}}#{local}"
+          else
+            clark_key(schema, ref)
+          end
+        end
+
+        def clark_key(schema, local)
+          name = local.to_s.strip
+          return nil if name.empty?
+
+          namespace = schema[:namespace].to_s
+          namespace.empty? ? name : "{#{namespace}}#{name}"
+        end
+
+        def payload_coverage(schemas_data, context, entry_types)
+          all_types = {}
+          schemas_data.each do |schema|
+            Array(schema[:complex_types]).each do |type|
+              key = clark_key(schema, type[:name])
+              next unless key
+
+              all_types[key] = {
+                namespace: schema[:namespace].to_s,
+                name: type[:name],
+                category: "complex_type",
+                refs: type_references(type, schema, context),
+              }
+            end
+            Array(schema[:simple_types]).each do |type|
+              key = clark_key(schema, type[:name])
+              next unless key
+
+              all_types[key] = {
+                namespace: schema[:namespace].to_s,
+                name: type[:name],
+                category: "simple_type",
+                refs: type_references(type, schema, context),
+              }
+            end
+          end
+
+          used = trace_payload_coverage(entry_types, all_types)
+          by_namespace = {}
+          all_types.each do |key, info|
+            ns_key = info[:namespace].empty? ? "(no namespace)" : info[:namespace]
+            bucket = by_namespace[ns_key] ||= {
+              total: 0, used: 0, types: []
+            }
+            bucket[:total] += 1
+            used_flag = used.include?(key)
+            bucket[:used] += 1 if used_flag
+            bucket[:types] << {
+              clark_key: key,
+              name: info[:name],
+              category: info[:category],
+              used: used_flag,
+            }
+          end
+
+          ns_output = {}
+          unused_details = []
+          by_namespace.sort.each do |ns_key, data|
+            percentage = if data[:total].zero?
+                           0.0
+                         else
+                           (data[:used].to_f / data[:total] * 100).round(2)
+                         end
+            ns_output[ns_key] = {
+              total: data[:total],
+              used: data[:used],
+              unused: data[:total] - data[:used],
+              coverage_percentage: percentage,
+            }
+            data[:types].each do |type|
+              next if type[:used]
+
+              unused_details << {
+                namespace: ns_key,
+                name: type[:name],
+                category: type[:category],
+                clark_key: type[:clark_key],
+              }
+            end
+          end
+
+          total = all_types.size
+          used_count = used.size
+          percentage = total.zero? ? 0.0 : (used_count.to_f / total * 100).round(2)
+          {
+            summary: {
+              total_types: total,
+              used_types: used_count,
+              unused_types: total - used_count,
+              coverage_percentage: percentage,
+              entry_types: entry_types,
+            },
+            by_namespace: ns_output,
+            unused_type_details: unused_details.sort_by do |type|
+              [type[:namespace], type[:name].to_s]
+            end,
+          }
+        end
+
+        def trace_payload_coverage(entry_types, all_types)
+          used = Set.new
+          seen = Set.new
+          queue = entry_types.dup
+          until queue.empty?
+            key = queue.shift
+            next if seen.include?(key)
+
+            seen << key
+            info = all_types[key]
+            next unless info
+
+            used << key
+            info[:refs].each { |ref| queue << ref unless seen.include?(ref) }
+          end
+          used
+        end
+
+        def type_references(type, schema, context)
+          refs = []
+          refs << type[:base]
+          Array(type[:elements]).each do |element|
+            refs << element[:type]
+            refs << element[:reference]
+          end
+          Array(type[:attributes]).each { |attr| refs << attr[:type] }
+          Array(type[:extension_attributes]).each { |attr| refs << attr[:type] }
+          collect_particle_type_refs(type[:sequence], refs)
+          collect_particle_type_refs(type[:choice], refs)
+          refs.compact.filter_map do |reference|
+            clark_reference(reference, schema, context)
+          end.uniq
+        end
+
+        def collect_particle_type_refs(node, refs)
+          return unless node.is_a?(Hash)
+
+          Array(node[:elements]).each do |element|
+            refs << element[:type]
+            refs << element[:reference]
+          end
+          Array(node[:sequences]).each do |nested|
+            collect_particle_type_refs(nested, refs)
+          end
+          Array(node[:choices]).each do |nested|
+            collect_particle_type_refs(nested, refs)
+          end
         end
 
         # Derivation trees per named type, derived from the SERIALIZED

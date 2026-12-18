@@ -50,6 +50,9 @@ module Lutaml
                type: :numeric,
                default: 10,
                desc: "Maximum number of errors to display per file"
+        option :schematron,
+               type: :string,
+               desc: "Path to an ISO Schematron ruleset evaluated with the schema"
         def validate(*args)
           if args.length < 2
             error "Usage: lutaml-xsd xml validate FILES SCHEMA [options]"

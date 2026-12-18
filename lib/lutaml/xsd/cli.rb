@@ -6,6 +6,7 @@ require_relative "commands/xml_command"
 require_relative "commands/build_command"
 require_relative "commands/generate_spa_command"
 require_relative "commands/serve_command"
+require_relative "commands/model_command"
 
 module Lutaml
   module Xsd
@@ -110,6 +111,32 @@ module Lutaml
         Commands::GenerateSpaCommand.new(package_path, options).run
       end
 
+      desc "model PACKAGE", "Export package schemas as LutaML model classes"
+      long_desc <<~DESC
+        Export an LXR package's schemas as LutaML model class skeletons
+        (Lutaml::Model::Serializable subclasses), one Ruby file per
+        target namespace. See docs/MODEL_EXPORT.adoc for the mapping and
+        the loss table.
+
+        Examples:
+          # Export to a models/ directory
+          lutaml-xsd model schemas.lxr --output models/
+
+          # Use a custom outer module name
+          lutaml-xsd model schemas.lxr --output models/ --module-name MyModels
+      DESC
+      option :output,
+             type: :string,
+             required: true,
+             desc: "Output directory for the generated model files"
+      option :module_name,
+             type: :string,
+             default: "GeneratedModels",
+             desc: "Outer Ruby module for the generated models"
+      def model(package_path)
+        Commands::ModelCommand.new(package_path, options).run
+      end
+
       desc "serve PACKAGE", "Serve the SPA playground with live validation"
       long_desc <<~DESC
         Serve an LXR package's documentation with the live validation
@@ -130,6 +157,9 @@ module Lutaml
              type: :numeric,
              default: 4567,
              desc: "Port to listen on"
+      option :schematron,
+             type: :string,
+             desc: "Path to an ISO Schematron ruleset evaluated with the schema"
       def serve(package_path)
         Commands::ServeCommand.new(package_path, options).run
       end

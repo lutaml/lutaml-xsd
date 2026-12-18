@@ -53,6 +53,7 @@ module Lutaml
         # @raise [StopValidationError] if stop-on-first-error is enabled
         def execute_category(category, document, repository)
           rules = @registry.rules_for_category(category)
+            .reject(&:document_scoped?)
           return if rules.empty?
 
           resolver = SchemaDefinitionResolver.new(repository)

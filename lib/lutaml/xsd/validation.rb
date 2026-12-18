@@ -19,6 +19,10 @@ module Lutaml
                "lutaml/xsd/validation/schema_location_extractor"
       autoload :SchemaLocationHints,
                "lutaml/xsd/validation/schema_location_hints"
+      autoload :SchematronEvaluator,
+               "lutaml/xsd/validation/schematron_evaluator"
+      autoload :SchematronRuleset,
+               "lutaml/xsd/validation/schematron_ruleset"
       autoload :ValueSpace, "lutaml/xsd/validation/value_space"
       autoload :ValidationConfiguration,
                "lutaml/xsd/validation/validation_configuration"
@@ -30,6 +34,8 @@ module Lutaml
       module Rules
         autoload :AssertionValidationRule,
                  "lutaml/xsd/validation/rules/assertion_validation_rule"
+        autoload :SchematronRule,
+                 "lutaml/xsd/validation/rules/schematron_rule"
       end
     end
 

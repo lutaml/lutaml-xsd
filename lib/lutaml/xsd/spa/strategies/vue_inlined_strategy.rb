@@ -172,6 +172,8 @@ module Lutaml
               namespaces: data[:namespaces],
               hierarchy: data[:hierarchy],
               usage: data[:usage],
+              dependencies: data[:dependencies],
+              coverage: data[:coverage],
               diff: data[:diff],
             }
 

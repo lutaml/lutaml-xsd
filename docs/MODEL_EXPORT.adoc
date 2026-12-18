@@ -1,0 +1,75 @@
+# LutaML model export
+
+`Lutaml::Xsd::ModelExporter` writes an XSD package as LutaML model class
+skeletons — `Lutaml::Model::Serializable` subclasses a Ruby project would
+otherwise hand-write from the schema.
+
+```ruby
+repository = Lutaml::Xsd::SchemaRepository.from_package("schemas.lxr")
+files = Lutaml::Xsd::ModelExporter.new(repository).export
+# => { "test.rb" => "...", ... } — one Ruby file per target namespace
+```
+
+```bash
+lutaml-xsd model schemas.lxr --output models/
+```
+
+## Target representation
+
+The export target is **Ruby source** using `lutaml-model`
+(`Lutaml::Model::Serializable`). One file is emitted per target namespace,
+with an outer module (`GeneratedModels` by default, `--module-name` to
+change it) and a nested module derived from the namespace URI.
+
+- Named `complexType` → one class per declaration.
+- Global `element` → one class per declaration with `xml { root "..." }`
+  mapping its type's content.
+- Inline anonymous `complexType` → a nested-named class
+  (`<Owner><FieldName>`).
+- Inline / named `simpleType` enumerations → the attribute's
+  `values: [...]` constraint on the underlying builtin type.
+- `sequence`, `choice` and `all` particles → ordered `attribute`
+  declarations and `xml { map_element ... }` mappings; repeated particles
+  (`maxOccurs > 1` / `unbounded`) become `collection: true`.
+- Attributes → `attribute` + `xml { map_attribute ... }`; global
+  `attributeGroup` and `group` references are flattened into their owning
+  type.
+- `complexContent` extensions → the base type's fields are flattened into
+  the derived class (the derivation link itself is not emitted).
+- `simpleContent` and mixed content → a `:content`/`:value` attribute with
+  `map_content`.
+- Namespaced schemas get a `Namespace < Lutaml::Xml::W3c::XmlNamespace`
+  class (URI + prefix from the schema declaration) applied in each
+  class's `xml` block.
+
+YAML-based model definitions are deliberately not a target: LutaML models
+are Ruby classes (declarations + serialization mappings); YAML is a data
+serialization format, not a model-declaration surface.
+
+## Loss table (deliberate)
+
+| XSD | Model export outcome |
+|---|---|
+| complex-type derivation (`extension` / `restriction`) | flattened into the derived class; the base linkage is not encoded |
+| `choice` exclusivity | members are independent optional attributes; mutual exclusion is not enforced |
+| occurrence constraints (`minOccurs` / `maxOccurs`) | repeated → `collection: true`; cardinality bounds are not enforced beyond that |
+| `simpleType` facets other than `enumeration` (pattern, length, range) | dropped; the base builtin type is mapped (`values:` only for enumerations) |
+| `list` / `union` simple types | flattened to the item/member scalar type (`:string` fallback) |
+| `substitutionGroup` | members are exported as independent global elements; head/member relation is not encoded |
+| `key` / `keyref` / `unique` identity constraints | not represented |
+| `xs:any` / `xs:anyAttribute` wildcards and XSD 1.1 open content | not represented |
+| `default` / `fixed` values, `nillable`, `abstract`, `use="required"` | not emitted as model constraints |
+| mixed content | a `:content` string attribute (`map_content`) |
+| XSD 1.1 assertions / alternatives / CTA | not represented |
+| `xs:include` / `xs:import` | resolved at export time; each target namespace file contains the declarations it defines |
+| local-element qualification (`elementFormDefault="unqualified"`) | every class uses the target namespace's `Namespace` class; per-element qualification is not distinguished |
+| `xs:override` bodies | the parsed post-override declarations are exported |
+
+The exporter targets "schema as code" scaffolding and documentation; the
+generated classes are a starting point, not a validation-equivalence
+layer.
+
+## Related
+
+- `JsonSchemaExporter` (docs/JSON_SCHEMA.adoc) — XSD → JSON Schema 2020-12.
+- `lutaml` — the reverse direction (LutaML/UML models to XSD).

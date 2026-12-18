@@ -92,11 +92,24 @@ module Lutaml
           verbose_output "Loading schema source: #{schema_source}"
 
           config = options[:config] ? load_config(options[:config]) : nil
+          if options[:schematron]
+            config = merge_schematron_config(config, options[:schematron])
+          end
           validator = Lutaml::Xsd::Validation::Validator.new(schema_source,
                                                              config: config)
 
           verbose_output "✓ Validator initialized"
           validator
+        end
+
+        def merge_schematron_config(config, schematron_path)
+          merged = (config || {}).dup
+          validation = (merged["validation"] || merged[:validation] || {}).dup
+          validation["schematron"] = {
+            "rulesets" => Array(schematron_path).map(&:to_s),
+          }
+          merged["validation"] = validation
+          merged
         end
 
         # Load validation configuration

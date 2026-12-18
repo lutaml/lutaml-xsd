@@ -202,6 +202,7 @@ module Lutaml
           return result_from_collector if should_stop_after_constraints?
 
           validate_identity if @config.feature_enabled?(:validate_identity_constraints)
+          validate_document_rules
           arbitrate_engine_findings
           arbitrate_version_findings
 
@@ -1025,6 +1026,30 @@ module Lutaml
           @rule_engine.execute_category(:type, @document, @repository)
         rescue ResultCollector::StopValidationError
           # Stop validation if configured to stop on first error
+        end
+
+        # Evaluate document-scoped rules (the Schematron plugin).
+        #
+        # @return [void]
+        def validate_document_rules
+          return unless @document && @rule_registry && @result_collector
+
+          @rule_registry.all_rules.each do |rule|
+            next unless rule.document_scoped?
+
+            rule.validate_document(@document, @result_collector,
+                                   repository: @repository)
+          end
+        rescue ResultCollector::StopValidationError
+          # Respect stop-on-first-error
+        rescue StandardError => e
+          @result_collector.add_error(
+            ValidationError.new(
+              code: "rule_execution_error",
+              message: "Error executing #{e.class.name}: #{e.message}",
+              severity: :error,
+            ),
+          )
         end
 
         # Validate constraints

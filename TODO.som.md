@@ -12,8 +12,10 @@ not start mid-cycle.
 
 ## Parse-side completeness
 
-- [ ] `xs:redefine` semantics (redefinition chains, component shadowing)
-      — DEFERRED: needs a component-resolution design note first
+- [x] `xs:redefine` semantics (redefinition chains, component shadowing)
+      — DONE in the conformance rounds: resolver redefines complex-type/
+      simple-type/group bodies and self-base/reference hooks (xsd003a/b,
+      ipo4/ipo5)
 - [~] Chameleon includes (namespace adoption rules) — the
       VALIDATION side shipped (the resolver's chameleon_namespace
       threading, §4.2.1 clause 3.2 exhaustive adoption; schD10
@@ -24,11 +26,11 @@ not start mid-cycle.
       — DEFERRED: pairs with the conformance substitution-group gap
 - [ ] `xs:group` / `xs:attributeGroup` reference resolution including
       redefined groups — DEFERRED (same design cycle)
-- [~] Complex type derivation graph: extension/restriction chains,
-      `{base type definition}` reachability — the QUERY SURFACE is DONE
-      (2026-11-26): TypeHierarchyAnalyzer#supertypes / #descendants /
-      subtype_of (tri-state) over the resolved repository, chameleon
-      unprefixed bases included; the graph RENDER remains (#289)
+- [x] Complex type derivation graph: extension/restriction chains,
+      `{base type definition}` reachability — DONE 2026-11-26 (query
+      surface) + 2026-12-18 (#289): TypeHierarchyAnalyzer#supertypes /
+      #descendants / subtype_of, and the SPA /graphs Derivation tab
+      rendering the chains with click-through
 - [ ] Simple type facets carried losslessly — DEFERRED: covered
       opportunistically by the JSON Schema exporter tests; a dedicated
       round-trip matrix should come with the recalibration
@@ -45,8 +47,14 @@ not start mid-cycle.
 
 ## 1.1 constructs (behind `version: "1.1"`)
 
-- [ ] `xs:assert` / `xs:assertion` model + evaluation hooks — DEFERRED:
-      XSD 1.1 strategy decision needed (engine support vs pure Ruby)
-- [ ] `xs:alternative` conditional types; `openContent` modes — DEFERRED
-      (same 1.1 strategy)
-- [ ] `xs:override` and `xs:defaultOpenContent` — DEFERRED (same)
+- [x] `xs:assert` / `xs:assertion` model + evaluation hooks — DONE
+      (AssertionValidationRule + resolver assertion collection; 1.1
+      conformance slice measured)
+- [x] `xs:alternative` conditional types; `openContent` modes — DONE
+      (CtaConditionEvaluator, EffectiveOpenContent + content-model
+      open-content weaving)
+- [x] `xs:override` and `xs:defaultOpenContent` — DONE (resolver
+      override composition; defaultOpenContent in open content mapping)
+- [x] Version layer — DONE: ValidationConfiguration#schema_version
+      (`validation.schema_version: "1.1"`), 1.0 default, version-
+      conditional W3C suite harness and measure (issue #269)

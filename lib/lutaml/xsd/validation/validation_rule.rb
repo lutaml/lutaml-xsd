@@ -84,6 +84,14 @@ module Lutaml
           false
         end
 
+        # Document-scoped rules are not walked per element; ValidationJob
+        # calls #validate_document once with the parsed instance.
+        #
+        # @return [Boolean]
+        def document_scoped?
+          false
+        end
+
         XSI_NAMESPACE = "http://www.w3.org/2001/XMLSchema-instance"
 
         # Find an xsi:-namespaced attribute on the instance element.

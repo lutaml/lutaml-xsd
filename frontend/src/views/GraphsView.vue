@@ -28,6 +28,26 @@
           Derivation
           <span class="tab-count">{{ chainTypes.length }}</span>
         </button>
+        <button
+          class="tab-btn"
+          :class="{ active: activeTab === 'dependencies' }"
+          role="tab"
+          :aria-selected="activeTab === 'dependencies'"
+          @click="activeTab = 'dependencies'"
+        >
+          Dependencies
+          <span class="tab-count">{{ dependencyEdges.length }}</span>
+        </button>
+        <button
+          class="tab-btn"
+          :class="{ active: activeTab === 'coverage' }"
+          role="tab"
+          :aria-selected="activeTab === 'coverage'"
+          @click="activeTab = 'coverage'"
+        >
+          Coverage
+          <span class="tab-count">{{ coverageTotal }}</span>
+        </button>
       </div>
     </div>
 
@@ -70,7 +90,7 @@
     </div>
 
     <!-- Derivation tab: every type with a chain to its root -->
-    <div v-else class="graphs-content">
+    <div v-else-if="activeTab === 'derivation'" class="graphs-content">
       <p v-if="chainTypes.length === 0" class="graphs-empty">
         No derivation chains in this package.
       </p>
@@ -92,22 +112,116 @@
         </div>
       </div>
     </div>
+
+    <!-- Dependencies tab: schema include/import graph -->
+    <div v-else-if="activeTab === 'dependencies'" class="graphs-content">
+      <p v-if="dependencyEdges.length === 0" class="graphs-empty">
+        No schema dependencies in this package.
+      </p>
+      <div
+        v-for="group in dependencyGroups"
+        :key="group.key"
+        class="dependency-group card"
+      >
+        <h2 class="dependency-source">{{ group.from_name }}</h2>
+        <ul class="dependency-list">
+          <li
+            v-for="(edge, i) in group.edges"
+            :key="`${group.key}-${edge.kind}-${i}`"
+            class="dependency-edge"
+          >
+            <span :class="['badge', `badge-${edge.kind}`]">{{ edge.kind }}</span>
+            <button
+              v-if="edge.to_name"
+              class="usage-type-link dependency-target"
+              @click="openSchema(edge.to)"
+            >
+              {{ edge.to_name }}
+            </button>
+            <span v-else class="dependency-unresolved">
+              {{ edge.schema_location || edge.to_namespace || '(unresolved)' }}
+            </span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Coverage tab: types reachable from entrypoints -->
+    <div v-else class="graphs-content">
+      <p v-if="!coverage" class="graphs-empty">
+        No coverage data in this package.
+      </p>
+      <template v-else>
+        <div class="coverage-summary card">
+          <div class="coverage-stat">
+            <span class="coverage-stat-value">{{ coverage.summary.coverage_percentage }}%</span>
+            <span class="coverage-stat-label">coverage</span>
+          </div>
+          <div class="coverage-stat">
+            <span class="coverage-stat-value">{{ coverage.summary.used_types }}</span>
+            <span class="coverage-stat-label">used</span>
+          </div>
+          <div class="coverage-stat">
+            <span class="coverage-stat-value">{{ coverage.summary.total_types }}</span>
+            <span class="coverage-stat-label">total types</span>
+          </div>
+          <div class="coverage-stat">
+            <span class="coverage-stat-value">{{ coverage.summary.unused_types }}</span>
+            <span class="coverage-stat-label">unused</span>
+          </div>
+        </div>
+        <div
+          v-for="row in namespaceCoverage"
+          :key="row.namespace"
+          class="coverage-row card"
+        >
+          <span class="coverage-ns">{{ row.namespace }}</span>
+          <span class="coverage-counts">{{ row.used }} / {{ row.total }}</span>
+          <span class="coverage-pct">{{ row.coverage_percentage }}%</span>
+        </div>
+        <template v-if="unusedTypes.length > 0">
+          <h2 class="coverage-section-title">Unused types ({{ unusedTypes.length }})</h2>
+          <div
+            v-for="type in unusedTypes"
+            :key="type.clark_key"
+            class="unused-row card"
+          >
+            <span :class="['badge', `badge-${type.category}`]">{{ type.category }}</span>
+            <button class="usage-type-link" @click="openType(type.name, undefined)">
+              {{ type.name }}
+            </button>
+            <span class="unused-ns">{{ type.namespace }}</span>
+          </div>
+        </template>
+      </template>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { useSchemaStore } from '@/stores/schemaStore'
 import { useUiStore } from '@/stores/uiStore'
-import type { UsageRef } from '@/types'
+import type { DependencyEdge, UsageRef } from '@/types'
 
 const schemaStore = useSchemaStore()
 const uiStore = useUiStore()
+const route = useRoute()
 
-const activeTab = ref<'usage' | 'derivation'>('usage')
+type GraphTab = 'usage' | 'derivation' | 'dependencies' | 'coverage'
+const requestedTab = typeof route.query.tab === 'string' ? route.query.tab : ''
+const initialTab: GraphTab = (['usage', 'derivation', 'dependencies', 'coverage'] as string[]).includes(requestedTab)
+  ? requestedTab as GraphTab
+  : 'usage'
+
+const activeTab = ref<GraphTab>(initialTab)
 const expanded = ref<string | null>(null)
 
 const usage = computed(() => schemaStore.usage)
+const coverage = computed(() => schemaStore.coverage)
+const dependencyEdges = computed<DependencyEdge[]>(() => schemaStore.dependencies.edges ?? [])
+const coverageTotal = computed(() => coverage.value?.summary.total_types ?? 0)
 
 interface RankedEntry {
   name: string
@@ -125,6 +239,48 @@ interface ChainEntry {
   name: string
   chain: string[]
   ref: UsageRef
+}
+
+interface DependencyGroup {
+  key: string
+  from_name: string
+  edges: DependencyEdge[]
+}
+
+const dependencyGroups = computed<DependencyGroup[]>(() => {
+  const groups = new Map<string, DependencyGroup>()
+  for (const edge of dependencyEdges.value) {
+    const key = edge.from || edge.from_name
+    let group = groups.get(key)
+    if (!group) {
+      group = { key, from_name: edge.from_name || edge.from || '(unknown)', edges: [] }
+      groups.set(key, group)
+    }
+    group.edges.push(edge)
+  }
+  return Array.from(groups.values())
+})
+
+interface NamespaceCoverageRow {
+  namespace: string
+  total: number
+  used: number
+  coverage_percentage: number
+}
+
+const namespaceCoverage = computed<NamespaceCoverageRow[]>(() => {
+  const data = coverage.value?.by_namespace ?? {}
+  return Object.entries(data)
+    .map(([namespace, row]) => ({ namespace, ...row }))
+    .sort((a, b) => a.namespace.localeCompare(b.namespace))
+})
+
+const unusedTypes = computed(() => coverage.value?.unused_type_details ?? [])
+
+function openSchema(schemaId: string | null | undefined) {
+  if (!schemaId) return
+  schemaStore.selectSchema(schemaId)
+  uiStore.openDetailPanel()
 }
 
 const chainTypes = computed<ChainEntry[]>(() => {
@@ -335,6 +491,115 @@ function findComponent(name: string, schemaHint?: string): ComponentTarget | nul
 .badge-derivation {
   background: rgba(46, 125, 50, 0.15);
   color: var(--color-derivation-text);
+}
+
+.badge-import {
+  background: var(--color-accent-alpha);
+  color: var(--color-accent-text);
+}
+
+.badge-include {
+  background: rgba(46, 125, 50, 0.15);
+  color: var(--color-derivation-text);
+}
+
+.dependency-group {
+  padding: 0.65rem 0.9rem;
+  margin-bottom: 0.6rem;
+}
+
+.dependency-source {
+  margin: 0 0 0.4rem;
+  font-size: 0.95rem;
+}
+
+.dependency-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 0.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.dependency-edge {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dependency-unresolved {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.coverage-summary {
+  display: flex;
+  gap: 1.5rem;
+  padding: 0.8rem 1rem;
+  margin-bottom: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.coverage-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.coverage-stat-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.coverage-stat-label {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.coverage-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.8rem;
+  margin-bottom: 0.4rem;
+}
+
+.coverage-ns {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.coverage-counts,
+.coverage-pct {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.coverage-pct {
+  margin-left: 0.75rem;
+  font-weight: 600;
+}
+
+.coverage-section-title {
+  font-size: 1rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.unused-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.8rem;
+  margin-bottom: 0.35rem;
+}
+
+.unused-ns {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
 }
 
 .chain-steps {

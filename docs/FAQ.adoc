@@ -469,16 +469,21 @@ See link:../advanced/INTEGRATION_PATTERNS#validation-tool-integration[Integratio
 
 **Answer:**
 
-Lutaml::XSD primarily supports **XSD 1.0**. XSD 1.1 features may have limited or no support.
+Lutaml::XSD validates against **XSD 1.0 by default** and supports
+**XSD 1.1** behind the explicit dialect configuration
+(`validation.schema_version: "1.1"`):
 
-Supported XSD 1.0 features:
+* XSD 1.0 (default): complex/simple types, elements, attributes,
+  groups, attribute groups, imports/includes, restrictions/extensions,
+  enumerations, patterns, identity constraints — measured at
+  24960/24987 (99.89%) on the full official W3C suite.
+* XSD 1.1 (`schema_version: "1.1"`): assertions/assertion facets,
+  conditional type assignment (`xs:alternative`), open content /
+  `defaultOpenContent`, `xs:override`, negative wildcards,
+  `vc:` version indicators and the 1.1 relaxations — measured at
+  26248/26271 (99.91%) on the full official W3C suite.
 
-* Complex types, simple types
-* Elements, attributes
-* Groups, attribute groups
-* Imports, includes
-* Restrictions, extensions
-* Enumerations, patterns
+See the W3C conformance section of the README and docs/W3C_SUITE.adoc.
 
 === Can I generate code from XSD schemas?
 

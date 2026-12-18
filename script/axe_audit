@@ -78,6 +78,12 @@ File.write(File.join(dir, "audit.html"),
 VARIANTS = [
   { label: "home", page: "audit.html", query: "" },
   { label: "graphs", page: "audit.html", query: "#/graphs" },
+  { label: "graphs-derivation", page: "audit.html",
+    query: "#/graphs?tab=derivation" },
+  { label: "graphs-dependencies", page: "audit.html",
+    query: "#/graphs?tab=dependencies" },
+  { label: "graphs-coverage", page: "audit.html",
+    query: "#/graphs?tab=coverage" },
   { label: "diff", page: "audit.html", query: "#/diff" },
 ].freeze
 

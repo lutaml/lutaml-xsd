@@ -187,6 +187,19 @@ Click on any schema component to view:
 * **Structure** - Elements, attributes, restrictions
 * **Relationships** - Used by, extends, references
 
+=== Model graphs
+
+The **Graphs** page (`#/graphs`) carries four tabs derived from the
+build-time payload:
+
+* **Usage** — types ranked by reference count with expandable used-by lists
+* **Derivation** — per-type derivation chains with click-through
+* **Dependencies** — the schema include/import graph (source schema →
+  target schema, unresolved locations shown inline)
+* **Coverage** — types reachable from the entrypoint element types
+  (summary, per-namespace rows and the unused-type list), wired to
+  `CoverageAnalyzer` at package-build time
+
 === Inline complex types
 
 Elements that define an anonymous `<xs:complexType>` inline (without a `name`

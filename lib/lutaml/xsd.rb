@@ -64,6 +64,7 @@ require_relative "xsd/type_hierarchy_analyzer"
 module Lutaml
   module Xsd
     autoload :SchemaDiff, "lutaml/xsd/schema_diff"
+    autoload :ModelExporter, "lutaml/xsd/model_exporter"
   end
 end
 

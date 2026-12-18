@@ -1,0 +1,93 @@
+# ISO Schematron rule-engine plugin
+
+ISO Schematron (ISO/IEC 19757-3) constrains co-occurrence and
+cross-field rules that XSD cannot express. `lutaml-xsd` evaluates
+Schematron rulesets alongside the XSD validation stack:
+`Lutaml::Xsd::Validation::Rules::SchematronRule` is a document-scoped
+rule-category plugin invoked once per instance by `ValidationJob`.
+
+## Demand survey (2026-12-18)
+
+The metanorma-family / standards-document corpora carry real `.sch`
+rulesets, so the item is implemented rather than kept deferred:
+
+- `metanorma-iso` / `sts-specs` — `iso-sts.sch` (NISO STS 1.2 IEC/ISO
+  coding guidelines; 10 patterns, 61 rules, 98 asserts, 14 reports)
+- `metanorma-evs` — `evs-sts.sch` (3 patterns, 8 asserts, 2 reports)
+- `metanorma-oiml` — `oiml-sts.sch` (4 patterns, 6 asserts, 1 report)
+- ISO TC 211 / TC 184 / OGC-GML corpora — `.sch` rulesets alongside
+  XSD (19115 modules, 22745 dictionaries, CityGML profiles, GML
+  `iso8601.sch`)
+- TBX / glossarist schemas — `TBX-Basic_DCA.sch`, `Linguist.sch`
+
+The surveyed rulesets use the `schema/ns/pattern/rule/assert/report/let`
+surface with `queryBinding="xslt2"`; no phases, abstract patterns,
+diagnostics or `include` appear in the metanorma-family STS set.
+
+## Plugin boundary
+
+| Layer | Class | Responsibility |
+|---|---|---|
+| Parse | `Validation::SchematronRuleset` | Parses `.sch` into patterns/rules/assertions/reports/lets/namespaces |
+| Evaluate | `Validation::SchematronEvaluator` | Matches rule contexts (first matching rule per pattern), evaluates tests, publishes findings |
+| Rule | `Validation::Rules::SchematronRule` | Document-scoped `ValidationRule` (`category :constraint`, `document_scoped? true`) registered by `RuleRegistry.default` when `validation.schematron.rulesets` is configured |
+| Job | `ValidationJob#validate_document_rules` | Calls `validate_document` once per parsed instance; findings use the standard `ValidationError` shape |
+
+Findings:
+
+- `assert` → error (`code: "schematron_assert"`, `context[:schematron_id]`,
+  `context[:pattern]`, `context[:ruleset]`, `location` is the absolute
+  instance XPath)
+- `report` → warning (`code: "schematron_report"`; `role="error"`/`fatal`
+  promotes to error, `role="information"`/`info` downgrades to info)
+- an expression outside the supported profile is reported once as an
+  informational `schematron_unsupported` finding rather than a false
+  verdict
+
+## XPath adapter profile
+
+Schematron is XPath-based. The adapter runs the Moxml XPath 1.0 engine
+and lowers the XPath 2.0 forms used by the surveyed rulesets:
+
+- `matches(string, pattern[, flags])` — evaluated with Ruby regexp
+  (flags `i`, `m`/`s`, `x`); XPath regex character-class escapes (`\i`,
+  `\c`) are not translated
+- `if (cond) then A else B`
+- `every $v in SEQ satisfies COND` and `some … satisfies`
+- `current()` — substituted with the absolute path of the context node
+- `exists(expr)` / `empty(expr)`, `normalize-space()` (0-arg)
+- `||` string concatenation (rewritten to `concat(...)`)
+- word operators `eq/ne/lt/le/gt/ge`
+- tuple sequences `(a, b)` → XPath union
+- variables from schema/pattern/rule `<let name value>`
+
+Not supported (documented limitation): `abstract` patterns,
+`<include>`, `<phase>`, `<extends>`, `<diagnostic>`/`<value-of>`
+template expansion, and arbitrary XPath 2.0 constructs beyond the listed
+profile.
+
+## Usage
+
+```bash
+# CLI validation with a ruleset
+lutaml-xsd xml validate instance.xml schemas.lxr \
+  --schematron rules.sch
+
+# Playground server with a ruleset
+lutaml-xsd serve schemas.lxr --schematron rules.sch
+```
+
+```ruby
+config = Lutaml::Xsd::Validation::ValidationConfiguration.new(
+  "validation" => {
+    "schematron" => { "rulesets" => ["rules.sch"] },
+  },
+)
+validator = Lutaml::Xsd::Validation::Validator.new("schemas.lxr",
+                                                   config: config)
+result = validator.validate(xml_content)
+```
+
+`ValidationJob` and `RuleRegistry.default` pick the rule up from the
+same configuration; custom registries can register
+`Rules::SchematronRule.new(rulesets: ["rules.sch"])` directly.
