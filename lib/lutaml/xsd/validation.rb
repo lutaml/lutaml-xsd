@@ -5,6 +5,8 @@ module Lutaml
     module Validation
       autoload :ContentModelMatcher,
                "lutaml/xsd/validation/content_model_matcher"
+      autoload :AssertionEvaluator,
+               "lutaml/xsd/validation/assertion_evaluator"
       autoload :CtaConditionEvaluator,
                "lutaml/xsd/validation/cta_condition"
       autoload :EffectiveOpenContent,
