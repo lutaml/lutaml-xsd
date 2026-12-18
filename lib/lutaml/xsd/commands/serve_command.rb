@@ -20,6 +20,7 @@ module Lutaml
           @port = options[:port] || DEFAULT_PORT
           @frontend_dir = options[:frontend_dir] ||
             File.join(__dir__, "..", "..", "..", "..", "frontend", "dist")
+          @schematron = options[:schematron]
           super(options)
         end
 
@@ -103,7 +104,15 @@ module Lutaml
                   "POST /api/validate)"
           end
 
-          config = Lutaml::Xsd::Validation::ValidationConfiguration.new
+          config_hash = {}
+          if @schematron
+            config_hash["validation"] = {
+              "schematron" => { "rulesets" => [@schematron] },
+            }
+          end
+          config = Lutaml::Xsd::Validation::ValidationConfiguration.new(
+            config_hash,
+          )
           server = WEBrick::HTTPServer.new(
             Port: @port,
             DocumentRoot: File.expand_path(@frontend_dir),

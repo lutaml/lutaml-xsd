@@ -75,4 +75,48 @@ describe('graphs view over the generated metaschema SPA', () => {
       await browser.close()
     }
   })
+
+  it('renders the schema dependency graph from build-time JSON', async () => {
+    const browser = await puppeteer.launch({ headless: true })
+    try {
+      const page = await browser.newPage()
+      await page.goto(`${baseUrl}/#/graphs`, { waitUntil: 'networkidle0' })
+      await page.waitForSelector('.usage-row', { timeout: 15000 })
+
+      await page.click('.graphs-tabs .tab-btn:nth-child(3)')
+      await page.waitForSelector('.dependency-group', { timeout: 5000 })
+      const edges = await page.$$eval('.dependency-edge', els => els.length)
+      expect(edges).toBeGreaterThan(0)
+      const badges = await page.$$eval('.dependency-edge .badge', els =>
+        els.map(e => e.textContent?.trim())
+      )
+      expect(badges).toContain('include')
+
+      await page.click('.dependency-target')
+      await page.waitForFunction(
+        () => !!document.querySelector('.detail-panel.open, .detail-panel:not([style*="none"])'),
+        { timeout: 10000 }
+      )
+    } finally {
+      await browser.close()
+    }
+  })
+
+  it('renders the coverage summary wired to the coverage analyzer', async () => {
+    const browser = await puppeteer.launch({ headless: true })
+    try {
+      const page = await browser.newPage()
+      await page.goto(`${baseUrl}/#/graphs`, { waitUntil: 'networkidle0' })
+      await page.waitForSelector('.usage-row', { timeout: 15000 })
+
+      await page.click('.graphs-tabs .tab-btn:nth-child(4)')
+      await page.waitForSelector('.coverage-summary', { timeout: 5000 })
+      const stats = await page.$$eval('.coverage-stat', els => els.length)
+      expect(stats).toBe(4)
+      const rows = await page.$$eval('.coverage-row', els => els.length)
+      expect(rows).toBeGreaterThan(0)
+    } finally {
+      await browser.close()
+    }
+  })
 })

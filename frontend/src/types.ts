@@ -12,6 +12,8 @@ export interface SchemaData {
   namespaces: Namespace[]
   hierarchy?: Record<string, { chain: string[]; mermaid: string[] }>
   usage?: Record<string, UsageRef[]>
+  dependencies?: DependencyGraph
+  coverage?: CoverageData
   diff?: DiffChangeSet
 }
 
@@ -19,6 +21,48 @@ export interface UsageRef {
   by: 'element' | 'attribute' | 'particle' | 'derivation'
   name: string
   schema: string
+}
+
+export interface DependencyEdge {
+  from: string
+  from_name: string
+  kind: 'import' | 'include'
+  to?: string | null
+  to_name?: string | null
+  to_namespace?: string | null
+  schema_location?: string | null
+}
+
+export interface DependencyGraph {
+  edges: DependencyEdge[]
+}
+
+export interface CoverageSummary {
+  total_types: number
+  used_types: number
+  unused_types: number
+  coverage_percentage: number
+  entry_types: string[]
+}
+
+export interface CoverageNamespace {
+  total: number
+  used: number
+  unused: number
+  coverage_percentage: number
+}
+
+export interface CoverageUnusedType {
+  namespace: string
+  name: string
+  category: string
+  clark_key: string
+}
+
+export interface CoverageData {
+  summary: CoverageSummary
+  by_namespace: Record<string, CoverageNamespace>
+  unused_type_details: CoverageUnusedType[]
 }
 
 export interface DiffModification {

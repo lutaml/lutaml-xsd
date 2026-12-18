@@ -59,10 +59,12 @@ All items here are tracked in issue #289 (the comprehension package).
       completeness gap where complexContent particles never reached
       the SPA), and the /graphs usage tab ranks types by reference
       count with expandable used_by lists
-- [~] Dependency graph page — FOLDED into the /graphs view (the
-      usage/derivation tabs are the package-level graph page); the
-      corpus-level include/import view remains (imports serialize per
-      schema; a page-level render is a follow-up)
+- [x] Dependency graph page — DONE 2026-12-18 (#289): the serializer
+      now emits a top-level `dependencies` graph (schema include/import
+      edges matched to package schema nodes, unresolved locations
+      preserved) from the serialized payloads; the /graphs view has a
+      Dependencies tab with click-through to the target schema, joining
+      the Usage and Derivation tabs
 
 ## Evolution
 
@@ -75,7 +77,13 @@ All items here are tracked in issue #289 (the comprehension package).
       fixture corpus; `lutaml-xsd spa --diff OLD.lxr` embeds the
       ChangeSet and the SPA renders the grouped change list with
       click-through (axe-audited at the AA bar)
-- [ ] Coverage view wired to `coverage_analyzer` — DEFERRED (#289)
+- [x] Coverage view wired to `coverage_analyzer` — DONE 2026-12-18
+      (#289): the serializer emits a `coverage` payload via
+      CoverageAnalyzer (entrypoint element types as entry types, with a
+      payload-equivalent fallback for repositories without a type
+      index); the /graphs view has a Coverage tab (summary,
+      per-namespace rows, unused types with click-through) and the axe
+      gate covers /graphs
 
 ## Polish
 

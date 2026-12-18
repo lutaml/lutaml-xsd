@@ -40,11 +40,14 @@ delivered; remaining items deferred with reasons below.
 
 ## LutaML cross-model (the differentiator)
 
-- [ ] XSD → LutaML model export — DEFERRED: there is no cross-model
-      contract in this repo yet (LutaML class/association export needs a
-      design note agreed with the lutaml-model owners); the exporter
-      here is the template for that work. Filed as issue #290 (the
-      target-representation design, demand-gated)
+- [x] XSD → LutaML model export — DONE 2026-12-18 (#290):
+      docs/MODEL_EXPORT.adoc (target representation = Ruby
+      Lutaml::Model::Serializable class skeletons + loss table),
+      Lutaml::Xsd::ModelExporter (one file per target namespace,
+      complexType/element classes, inline complex types, enumerations
+      as values:, flattening of derivation/groups), CLI
+      `lutaml-xsd model PACKAGE.lxr --output DIR`, and the golden spec
+      spec/fixtures/model_export_golden/test.rb
 - [ ] Metanorma integration for schema-package documentation —
       DEFERRED → FILED as issue #291 (the unitsml corpus is the
       concrete target: its schema-document sections are hand-maintained
@@ -52,7 +55,10 @@ delivered; remaining items deferred with reasons below.
 
 ## Adjacent (evaluate, don't commit)
 
-- [ ] ISO Schematron rule-engine plugin — DEFERRED: evaluate demand;
-      the rule_registry pattern fits, and the conformance harness gives
-      the measurement hook when it is taken up. Filed as issue #292
-      (the demand survey is the first step)
+- [x] ISO Schematron rule-engine plugin — DONE 2026-12-18 (#292):
+      survey found real rulesets in the metanorma-family STS corpora
+      (metanorma-iso/sts-specs iso-sts.sch, metanorma-evs, metanorma-oiml)
+      and ISO TC 211/TC 184/OGC-GML corpora; implemented
+      SchematronRuleset + SchematronEvaluator + document-scoped
+      Rules::SchematronRule, config/CLI (--schematron), tests and
+      docs/SCHEMATRON.adoc (plugin boundary + XPath adapter profile)

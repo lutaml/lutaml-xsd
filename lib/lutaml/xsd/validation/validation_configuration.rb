@@ -110,6 +110,15 @@ module Lutaml
             DEFAULT_SCHEMA_VERSION
         end
 
+        # ISO Schematron ruleset paths configured to run alongside the
+        # schema validation (validation.schematron.rulesets).
+        #
+        # @return [Array<String>]
+        def schematron_rulesets
+          value = get_nested("validation", "schematron", "rulesets")
+          Array(value).compact.map(&:to_s).reject(&:empty?)
+        end
+
         # Get error reporting verbosity level
         #
         # @return [Symbol] :minimal, :normal, :verbose, or :debug

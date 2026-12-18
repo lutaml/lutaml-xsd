@@ -9,6 +9,7 @@ require_relative "rules/content_model_validation_rule"
 require_relative "rules/identity_constraints_rule"
 require_relative "rules/id_uniqueness_rule"
 require_relative "rules/idref_resolution_rule"
+require_relative "rules/schematron_rule"
 
 module Lutaml
   module Xsd
@@ -62,6 +63,12 @@ module Lutaml
             registry.register(Rules::ContentModelValidationRule.new)
           end
           registry.register(Rules::AssertionValidationRule.new)
+          schematron_paths = config.schematron_rulesets
+          unless schematron_paths.empty?
+            registry.register(
+              Rules::SchematronRule.new(rulesets: schematron_paths),
+            )
+          end
           if config.feature_enabled?(:validate_identity_constraints)
             registry.register(Rules::IdentityConstraintsRule.new)
             registry.register(Rules::IdUniquenessRule.new)

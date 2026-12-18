@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { SchemaData, Schema, ComplexType, SimpleType, SchemaElement, GroupRef, AttributeGroup, SchemaAttribute, Namespace, UsageRef } from '@/types'
+import type { SchemaData, Schema, ComplexType, SimpleType, SchemaElement, GroupRef, AttributeGroup, SchemaAttribute, Namespace, UsageRef, DependencyGraph, CoverageData } from '@/types'
 
 export const useSchemaStore = defineStore('schema', () => {
   // State
@@ -16,6 +16,8 @@ export const useSchemaStore = defineStore('schema', () => {
   const metadata = computed(() => schemaData.value?.metadata)
   const hierarchy = computed(() => schemaData.value?.hierarchy ?? {})
   const usage = computed<Record<string, UsageRef[]>>(() => schemaData.value?.usage ?? {})
+  const dependencies = computed<DependencyGraph>(() => schemaData.value?.dependencies ?? { edges: [] })
+  const coverage = computed<CoverageData | null>(() => schemaData.value?.coverage ?? null)
   const diff = computed(() => schemaData.value?.diff ?? null)
 
   const selectedSchema = computed(() =>
@@ -171,6 +173,8 @@ export const useSchemaStore = defineStore('schema', () => {
     metadata,
     hierarchy,
     usage,
+    dependencies,
+    coverage,
     diff,
     selectedSchema,
     selectedType,

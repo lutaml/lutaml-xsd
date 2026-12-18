@@ -110,8 +110,11 @@ Remaining engine-mode gaps (tracked, moxml/leptris-side):
       Also fixed the occurrence rule's choice counting: one instance
       element matching duplicate alternatives counts once, not once
       per alternative
-- [ ] XSD 1.1 constructs behind a version flag — DEFERRED: 1.1 strategy
-      decision needed (see TODO.som.md)
+- [x] XSD 1.1 constructs behind a version flag — DONE (#269): version
+      layer (`validation.schema_version`, 1.0 default), 1.1 relaxations
+      and the new constructs (assertions, CTA, open content, override,
+      negative wildcards, vc:) with the 1.1 W3C slice measured
+      (26248/26271 = 99.91%)
 
 ## Official W3C suite (2026-10-23)
 
