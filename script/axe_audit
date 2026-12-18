@@ -96,7 +96,9 @@ VARIANTS.each do |variant|
     chrome, "--headless=new", "--disable-gpu", "--virtual-time-budget=20000",
     "--dump-dom", "file://#{File.join(dir, variant[:page])}#{variant[:query]}"
   )
-  abort "axe audit: Chrome failed: #{err[0, 400]}" unless status.success?
+  unless status.success? || dom.to_s.include?("data-axe=")
+    abort "axe audit: Chrome failed: #{err[0, 400]}"
+  end
 
   match = dom[/data-axe="([^"]*)"/, 1]
   abort "axe audit (#{variant[:label]}): no result captured" unless match
