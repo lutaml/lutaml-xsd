@@ -100,11 +100,21 @@ function closeSearch() {
   search.closeSearch()
 }
 
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[char] as string))
+}
+
 function highlightMatch(text: string): string {
   const query = search.query.value
-  if (!query) return text
-  const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')
-  return text.replace(regex, '<mark>$1</mark>')
+  if (!query) return escapeHtml(text)
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const regex = new RegExp(`(${escaped})`, 'gi')
+  const parts = text.split(regex)
+  return parts.map((part, index) =>
+    index % 2 === 1 ? `<mark>${escapeHtml(part)}</mark>` : escapeHtml(part)
+  ).join('')
 }
 </script>
 

@@ -914,12 +914,7 @@ module Lutaml
           svg_content = File.read(svg_file)
 
           # Strip XML declaration and DOCTYPE for embedding in HTML
-          svg_content = svg_content
-            .gsub(/<\?xml[^?]*\?>\s*/i, "")
-            .gsub(/<!DOCTYPE[^>]*>\s*/i, "")
-            .gsub(/<title>.*?<\/title>/i, "") # Remove title element if present
-            .gsub(/<script[^>]*>.*?<\/script>/im, "") # Remove any script
-            .gsub(/<a[^>]*>(.*?)<\/a>/im, '\1') # Remove links but keep content
+          svg_content = SvgSanitizer.sanitize(svg_content)
 
           svg_content
         rescue StandardError => e
