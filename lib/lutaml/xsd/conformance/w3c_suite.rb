@@ -252,11 +252,12 @@ module Lutaml
 
           instance_path = resolve_href(doc_node, base)
           expected = expected_node.attribute("validity")&.value
-          return nil unless instance_path && %w[valid invalid].include?(expected)
+          validities = %w[valid invalid]
+          return nil unless instance_path && validities.include?(expected)
 
           expected_versions = expected_nodes.each_with_object({}) do |node, h|
             validity = node.attribute("validity")&.value
-            next unless %w[valid invalid].include?(validity)
+            next unless validities.include?(validity)
 
             version = node.attribute("version")&.value
             h[version || DEFAULT_VERSION] = validity

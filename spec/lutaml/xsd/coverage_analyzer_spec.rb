@@ -4,93 +4,35 @@ require "spec_helper"
 require_relative "../../../lib/lutaml/xsd/coverage_analyzer"
 
 RSpec.describe Lutaml::Xsd::CoverageAnalyzer do
-  let(:repository) { Lutaml::Xsd::SchemaRepository.new }
-
-  before do
-    # Create a simple test schema structure
-    # We'll use mock data to test the coverage analysis logic
-    allow(repository).to receive(:instance_variable_get).with(:@type_index).and_return(type_index)
-    allow(repository).to receive(:find_type) do |qname|
-      find_mock_type(qname)
-    end
+  let(:schema_a) do
+    Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+      <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                 targetNamespace="http://example.com/ns">
+        <xs:complexType name="TypeA"/>
+        <xs:complexType name="TypeB"/>
+        <xs:simpleType name="TypeC">
+          <xs:restriction base="xs:string"/>
+        </xs:simpleType>
+      </xs:schema>
+    XSD
   end
 
-  let(:type_index) do
-    index = instance_double("TypeIndex")
-    allow(index).to receive(:all).and_return(all_types_data)
-    index
+  let(:schema_d) do
+    Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+      <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                 targetNamespace="http://other.com/ns">
+        <xs:complexType name="TypeD"/>
+      </xs:schema>
+    XSD
   end
 
-  let(:all_types_data) do
-    {
-      "{http://example.com/ns}TypeA" => {
-        namespace: "http://example.com/ns",
-        definition: double(name: "TypeA"),
-        type: :complex_type,
-      },
-      "{http://example.com/ns}TypeB" => {
-        namespace: "http://example.com/ns",
-        definition: double(name: "TypeB"),
-        type: :complex_type,
-      },
-      "{http://example.com/ns}TypeC" => {
-        namespace: "http://example.com/ns",
-        definition: double(name: "TypeC"),
-        type: :simple_type,
-      },
-      "{http://other.com/ns}TypeD" => {
-        namespace: "http://other.com/ns",
-        definition: double(name: "TypeD"),
-        type: :complex_type,
-      },
-    }
-  end
-
-  def find_mock_type(qname)
-    case qname
-    when "ns:TypeA"
-      Lutaml::Xsd::TypeResolutionResult.success(
-        qname: qname,
-        namespace: "http://example.com/ns",
-        local_name: "TypeA",
-        definition: double(name: "TypeA"),
-        schema_file: "test.xsd",
-        resolution_path: [],
-      )
-    when "ns:TypeB"
-      Lutaml::Xsd::TypeResolutionResult.success(
-        qname: qname,
-        namespace: "http://example.com/ns",
-        local_name: "TypeB",
-        definition: double(name: "TypeB"),
-        schema_file: "test.xsd",
-        resolution_path: [],
-      )
-    when "ns:TypeC"
-      Lutaml::Xsd::TypeResolutionResult.success(
-        qname: qname,
-        namespace: "http://example.com/ns",
-        local_name: "TypeC",
-        definition: double(name: "TypeC"),
-        schema_file: "test.xsd",
-        resolution_path: [],
-      )
-    when "other:TypeD"
-      Lutaml::Xsd::TypeResolutionResult.success(
-        qname: qname,
-        namespace: "http://other.com/ns",
-        local_name: "TypeD",
-        definition: double(name: "TypeD"),
-        schema_file: "test.xsd",
-        resolution_path: [],
-      )
-    else
-      Lutaml::Xsd::TypeResolutionResult.failure(
-        qname: qname,
-        error_message: "Type not found",
-        resolution_path: [],
-      )
-    end
+  let(:repository) do
+    repo = Lutaml::Xsd::SchemaRepository.new
+    repo.configure_namespace(prefix: "ns", uri: "http://example.com/ns")
+    repo.configure_namespace(prefix: "other", uri: "http://other.com/ns")
+    repo.type_index.index_schema(schema_a, "test.xsd")
+    repo.type_index.index_schema(schema_d, "other.xsd")
+    repo
   end
 
   describe "#initialize" do
@@ -102,14 +44,6 @@ RSpec.describe Lutaml::Xsd::CoverageAnalyzer do
 
   describe "#analyze" do
     let(:analyzer) { described_class.new(repository) }
-    let(:dependency_grapher) { instance_double(Lutaml::Xsd::DependencyGrapher) }
-
-    before do
-      allow(Lutaml::Xsd::DependencyGrapher).to receive(:new).with(repository).and_return(dependency_grapher)
-      allow(dependency_grapher).to receive(:extract_type_references)
-        .with(anything)
-        .and_return([])
-    end
 
     context "with no entry types" do
       it "returns report with all types unused" do
@@ -148,16 +82,22 @@ RSpec.describe Lutaml::Xsd::CoverageAnalyzer do
     end
 
     context "with dependencies" do
-      before do
-        # TypeA depends on TypeB
-        allow(dependency_grapher).to receive(:extract_type_references)
-          .with(anything) do |definition|
-          if definition.name == "TypeA"
-            ["ns:TypeB"]
-          else
-            []
-          end
-        end
+      let(:schema_a) do
+        Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+          <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                     xmlns:ns="http://example.com/ns"
+                     targetNamespace="http://example.com/ns">
+            <xs:complexType name="TypeA">
+              <xs:sequence>
+                <xs:element name="b" type="ns:TypeB"/>
+              </xs:sequence>
+            </xs:complexType>
+            <xs:complexType name="TypeB"/>
+            <xs:simpleType name="TypeC">
+              <xs:restriction base="xs:string"/>
+            </xs:simpleType>
+          </xs:schema>
+        XSD
       end
 
       it "includes dependent types in used types" do

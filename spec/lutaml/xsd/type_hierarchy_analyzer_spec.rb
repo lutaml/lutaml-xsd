@@ -16,12 +16,8 @@ RSpec.describe Lutaml::Xsd::TypeHierarchyAnalyzer do
   describe "#analyze" do
     context "when type is not found" do
       before do
-        allow(repository).to receive(:find_type).and_return(
-          Lutaml::Xsd::TypeResolutionResult.failure(
-            qname: "unknown:Type",
-            error_message: "Type not found",
-          ),
-        )
+        repository.configure_namespace(prefix: "unknown",
+                                       uri: "http://unknown.com")
       end
 
       it "returns nil" do
@@ -31,34 +27,18 @@ RSpec.describe Lutaml::Xsd::TypeHierarchyAnalyzer do
     end
 
     context "when type is found" do
-      let(:complex_type) do
-        double("ComplexType", name: "TestType",
-                              complex_content: nil,
-                              simple_content: nil,
-                              restriction: nil,
-                              class: Lutaml::Xml::Schema::Xsd::ComplexType).tap do |obj|
-          allow(obj).to receive(:is_a?) do |klass|
-            klass == Lutaml::Xml::Schema::Xsd::ComplexType
-          end
-        end
-      end
-
-      let(:type_result) do
-        result = Lutaml::Xsd::TypeResolutionResult.success(
-          qname: "test:TestType",
-          namespace: "http://test.com",
-          local_name: "TestType",
-          definition: complex_type,
-          schema_file: "/test/schema.xsd",
-        )
-        result
+      let(:schema) do
+        Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+          <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                     targetNamespace="http://test.com">
+            <xs:complexType name="TestType"/>
+          </xs:schema>
+        XSD
       end
 
       before do
-        allow(repository).to receive(:find_type).with("test:TestType").and_return(type_result)
-        allow(repository).to receive(:instance_variable_get).with(:@type_index).and_return(
-          double(all: {}),
-        )
+        repository.configure_namespace(prefix: "test", uri: "http://test.com")
+        repository.type_index.index_schema(schema, "/test/schema.xsd")
       end
 
       it "returns hierarchy analysis" do
@@ -186,70 +166,53 @@ RSpec.describe Lutaml::Xsd::TypeHierarchyAnalyzer do
 
     describe "#determine_type_category" do
       it "identifies ComplexType" do
-        type = double("ComplexType", class: Lutaml::Xml::Schema::Xsd::ComplexType,
-                                     is_a?: false)
-        allow(type).to receive(:is_a?).with(Lutaml::Xml::Schema::Xsd::ComplexType).and_return(true)
+        type = Lutaml::Xml::Schema::Xsd::ComplexType.new
         expect(analyzer.send(:determine_type_category,
                              type)).to eq(:complex_type)
       end
 
       it "identifies SimpleType" do
-        type = double("SimpleType", class: Lutaml::Xml::Schema::Xsd::SimpleType,
-                                    is_a?: false)
-        allow(type).to receive(:is_a?).with(Lutaml::Xml::Schema::Xsd::ComplexType).and_return(false)
-        allow(type).to receive(:is_a?).with(Lutaml::Xml::Schema::Xsd::SimpleType).and_return(true)
+        type = Lutaml::Xml::Schema::Xsd::SimpleType.new
         expect(analyzer.send(:determine_type_category,
                              type)).to eq(:simple_type)
       end
 
       it "identifies Element" do
-        type = double("Element", class: Lutaml::Xml::Schema::Xsd::Element,
-                                 is_a?: false)
-        allow(type).to receive(:is_a?).with(Lutaml::Xml::Schema::Xsd::ComplexType).and_return(false)
-        allow(type).to receive(:is_a?).with(Lutaml::Xml::Schema::Xsd::SimpleType).and_return(false)
-        allow(type).to receive(:is_a?).with(Lutaml::Xml::Schema::Xsd::Element).and_return(true)
+        type = Lutaml::Xml::Schema::Xsd::Element.new
         expect(analyzer.send(:determine_type_category, type)).to eq(:element)
       end
 
       it "identifies AttributeGroup" do
-        type = double("AttributeGroup", class: Lutaml::Xml::Schema::Xsd::AttributeGroup,
-                                        is_a?: false)
-        allow(type).to receive(:is_a?).with(Lutaml::Xml::Schema::Xsd::ComplexType).and_return(false)
-        allow(type).to receive(:is_a?).with(Lutaml::Xml::Schema::Xsd::SimpleType).and_return(false)
-        allow(type).to receive(:is_a?).with(Lutaml::Xml::Schema::Xsd::Element).and_return(false)
-        allow(type).to receive(:is_a?).with(Lutaml::Xml::Schema::Xsd::AttributeGroup).and_return(true)
+        type = Lutaml::Xml::Schema::Xsd::AttributeGroup.new
         expect(analyzer.send(:determine_type_category,
                              type)).to eq(:attribute_group)
       end
 
       it "identifies Group" do
-        type = double("Group", class: Lutaml::Xml::Schema::Xsd::Group,
-                               is_a?: false)
-        allow(type).to receive(:is_a?).with(Lutaml::Xml::Schema::Xsd::ComplexType).and_return(false)
-        allow(type).to receive(:is_a?).with(Lutaml::Xml::Schema::Xsd::SimpleType).and_return(false)
-        allow(type).to receive(:is_a?).with(Lutaml::Xml::Schema::Xsd::Element).and_return(false)
-        allow(type).to receive(:is_a?).with(Lutaml::Xml::Schema::Xsd::AttributeGroup).and_return(false)
-        allow(type).to receive(:is_a?).with(Lutaml::Xml::Schema::Xsd::Group).and_return(true)
+        type = Lutaml::Xml::Schema::Xsd::Group.new
         expect(analyzer.send(:determine_type_category, type)).to eq(:group)
       end
 
       it "returns unknown for unrecognized type" do
-        type = double("Unknown", is_a?: false)
-        allow(type).to receive(:is_a?).and_return(false)
+        type = Struct.new(:name).new("Unknown")
         expect(analyzer.send(:determine_type_category, type)).to eq(:unknown)
       end
     end
 
     describe "#build_qualified_name" do
       before do
-        allow(repository).to receive(:namespace_to_prefix).with("http://test.com").and_return("test")
-        allow(repository).to receive(:namespace_to_prefix).with(nil).and_return(nil)
+        repository.configure_namespace(prefix: "test",
+                                       uri: "http://test.com")
+      end
+
+      let(:definition) do
+        Lutaml::Xml::Schema::Xsd::ComplexType.new(name: "MyType")
       end
 
       it "builds qualified name with prefix" do
         type_info = {
           namespace: "http://test.com",
-          definition: double(name: "MyType"),
+          definition: definition,
         }
         qname = analyzer.send(:build_qualified_name, type_info)
         expect(qname).to eq("test:MyType")
@@ -258,17 +221,16 @@ RSpec.describe Lutaml::Xsd::TypeHierarchyAnalyzer do
       it "builds local name without prefix when namespace is nil" do
         type_info = {
           namespace: nil,
-          definition: double(name: "MyType"),
+          definition: definition,
         }
         qname = analyzer.send(:build_qualified_name, type_info)
         expect(qname).to eq("MyType")
       end
 
       it "builds local name when namespace has no prefix" do
-        allow(repository).to receive(:namespace_to_prefix).with("http://unknown.com").and_return(nil)
         type_info = {
           namespace: "http://unknown.com",
-          definition: double(name: "MyType"),
+          definition: definition,
         }
         qname = analyzer.send(:build_qualified_name, type_info)
         expect(qname).to eq("MyType")

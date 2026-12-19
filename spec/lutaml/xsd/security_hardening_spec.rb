@@ -43,17 +43,21 @@ RSpec.describe "SOTA-2027 security hardening" do
 
   describe "SafeZip" do
     it "rejects traversal, absolute and NUL entry paths" do
-      expect { Lutaml::Xsd::SafeZip.safe_entry_path("/tmp/root", "../x.xsd") }
-        .to raise_error(Lutaml::Xsd::SafeZip::UnsafeEntryPathError)
-      expect { Lutaml::Xsd::SafeZip.safe_entry_path("/tmp/root", "/etc/passwd") }
-        .to raise_error(Lutaml::Xsd::SafeZip::UnsafeEntryPathError)
-      expect { Lutaml::Xsd::SafeZip.safe_entry_path("/tmp/root", "a/../../x") }
-        .to raise_error(Lutaml::Xsd::SafeZip::UnsafeEntryPathError)
+      Dir.mktmpdir do |root|
+        expect { Lutaml::Xsd::SafeZip.safe_entry_path(root, "../x.xsd") }
+          .to raise_error(Lutaml::Xsd::SafeZip::UnsafeEntryPathError)
+        expect { Lutaml::Xsd::SafeZip.safe_entry_path(root, "/etc/passwd") }
+          .to raise_error(Lutaml::Xsd::SafeZip::UnsafeEntryPathError)
+        expect { Lutaml::Xsd::SafeZip.safe_entry_path(root, "a/../../x") }
+          .to raise_error(Lutaml::Xsd::SafeZip::UnsafeEntryPathError)
+      end
     end
 
     it "accepts a normal nested entry under the root" do
-      path = Lutaml::Xsd::SafeZip.safe_entry_path("/tmp/root", "schemas/a.xsd")
-      expect(path).to eq("/tmp/root/schemas/a.xsd")
+      Dir.mktmpdir do |root|
+        path = Lutaml::Xsd::SafeZip.safe_entry_path(root, "schemas/a.xsd")
+        expect(path).to eq(File.join(root, "schemas", "a.xsd"))
+      end
     end
   end
 

@@ -224,7 +224,7 @@ RSpec.describe Lutaml::Xsd::Commands::TreeCommand do
 
     it "calls format method on formatter" do
       command = described_class.new(test_package_path, {})
-      formatter = instance_double(Lutaml::Xsd::PackageTreeFormatter)
+      formatter = Lutaml::Xsd::PackageTreeFormatter.new(test_package_path)
       allow(Lutaml::Xsd::PackageTreeFormatter).to receive(:new).and_return(formatter)
       allow(formatter).to receive(:format).and_return("formatted output")
 

@@ -3,32 +3,22 @@
 require "spec_helper"
 
 RSpec.describe Lutaml::Xsd::PackageConflictResolver do
-  let(:mock_source1) do
-    instance_double(
-      Lutaml::Xsd::PackageSource,
-      package_path: "pkg1.lxr",
-      priority: 0,
-      conflict_resolution: "keep",
+  def build_package_source(package_path, priority, conflict_resolution)
+    config = Lutaml::Xsd::BasePackageConfig.new(
+      package: package_path,
+      priority: priority,
+      conflict_resolution: conflict_resolution,
+    )
+    Lutaml::Xsd::PackageSource.new(
+      package_path: package_path,
+      config: config,
+      repository: Lutaml::Xsd::SchemaRepository.new,
     )
   end
 
-  let(:mock_source2) do
-    instance_double(
-      Lutaml::Xsd::PackageSource,
-      package_path: "pkg2.lxr",
-      priority: 10,
-      conflict_resolution: "override",
-    )
-  end
-
-  let(:mock_source3) do
-    instance_double(
-      Lutaml::Xsd::PackageSource,
-      package_path: "pkg3.lxr",
-      priority: 5,
-      conflict_resolution: "error",
-    )
-  end
+  let(:source1) { build_package_source("pkg1.lxr", 0, "keep") }
+  let(:source2) { build_package_source("pkg2.lxr", 10, "override") }
+  let(:source3) { build_package_source("pkg3.lxr", 5, "error") }
 
   let(:empty_report) do
     Lutaml::Xsd::ConflictReport.new(
@@ -56,17 +46,17 @@ RSpec.describe Lutaml::Xsd::PackageConflictResolver do
 
   describe "#initialize" do
     it "accepts conflict report and package sources" do
-      resolver = described_class.new(empty_report, [mock_source1, mock_source2])
+      resolver = described_class.new(empty_report, [source1, source2])
 
       expect(resolver.conflict_report).to eq(empty_report)
-      expect(resolver.package_sources).to eq([mock_source1, mock_source2])
+      expect(resolver.package_sources).to eq([source1, source2])
     end
 
     it "sorts package sources by priority" do
-      resolver = described_class.new(empty_report, [mock_source2, mock_source1])
+      resolver = described_class.new(empty_report, [source2, source1])
 
       # Should be sorted by priority (0 < 10)
-      expect(resolver.package_sources).to eq([mock_source1, mock_source2])
+      expect(resolver.package_sources).to eq([source1, source2])
     end
   end
 
@@ -74,14 +64,14 @@ RSpec.describe Lutaml::Xsd::PackageConflictResolver do
     context "with no conflicts" do
       it "returns sorted package sources" do
         resolver = described_class.new(empty_report,
-                                       [mock_source2, mock_source1])
+                                       [source2, source1])
         result = resolver.resolve
 
-        expect(result).to eq([mock_source1, mock_source2])
+        expect(result).to eq([source1, source2])
       end
 
       it "does not raise error even with error strategy" do
-        resolver = described_class.new(empty_report, [mock_source3])
+        resolver = described_class.new(empty_report, [source3])
 
         expect { resolver.resolve }.not_to raise_error
       end
@@ -90,38 +80,38 @@ RSpec.describe Lutaml::Xsd::PackageConflictResolver do
     context "with conflicts and 'keep' strategy" do
       it "returns sorted sources" do
         resolver = described_class.new(report_with_conflicts,
-                                       [mock_source1, mock_source2])
+                                       [source1, source2])
         result = resolver.resolve
 
-        expect(result).to eq([mock_source1, mock_source2])
+        expect(result).to eq([source1, source2])
       end
     end
 
     context "with conflicts and 'override' strategy" do
       it "returns sorted sources" do
         resolver = described_class.new(report_with_conflicts,
-                                       [mock_source1, mock_source2])
+                                       [source1, source2])
         result = resolver.resolve
 
-        expect(result).to eq([mock_source1, mock_source2])
+        expect(result).to eq([source1, source2])
       end
     end
 
     context "with conflicts and 'error' strategy" do
       it "raises PackageMergeError" do
-        resolver = described_class.new(report_with_conflicts, [mock_source3])
+        resolver = described_class.new(report_with_conflicts, [source3])
 
         expect do
           resolver.resolve
         end.to raise_error(Lutaml::Xsd::PackageMergeError) do |error|
           expect(error.message).to include("Conflicts detected with 'error' resolution strategy")
           expect(error.conflict_report).to eq(report_with_conflicts)
-          expect(error.error_strategy_sources).to eq([mock_source3])
+          expect(error.error_strategy_sources).to eq([source3])
         end
       end
 
       it "includes conflict report in error" do
-        resolver = described_class.new(report_with_conflicts, [mock_source3])
+        resolver = described_class.new(report_with_conflicts, [source3])
 
         expect { resolver.resolve }.to raise_error do |error|
           expect(error.conflict_report.has_conflicts?).to be true
@@ -134,7 +124,7 @@ RSpec.describe Lutaml::Xsd::PackageConflictResolver do
       it "raises error if any source has error strategy" do
         resolver = described_class.new(
           report_with_conflicts,
-          [mock_source1, mock_source3, mock_source2],
+          [source1, source3, source2],
         )
 
         expect { resolver.resolve }.to raise_error(Lutaml::Xsd::PackageMergeError)
@@ -146,7 +136,7 @@ RSpec.describe Lutaml::Xsd::PackageConflictResolver do
     let(:namespace_conflict) do
       Lutaml::Xsd::Conflicts::NamespaceConflict.from_sources(
         namespace_uri: "http://example.com/ns",
-        sources: [mock_source1, mock_source2],
+        sources: [source1, source2],
       )
     end
 
@@ -154,7 +144,7 @@ RSpec.describe Lutaml::Xsd::PackageConflictResolver do
       Lutaml::Xsd::Conflicts::TypeConflict.from_sources(
         namespace_uri: "http://example.com/ns",
         type_name: "PersonType",
-        sources: [mock_source1, mock_source2],
+        sources: [source1, source2],
       )
     end
 
@@ -179,56 +169,46 @@ RSpec.describe Lutaml::Xsd::PackageConflictResolver do
     context "with namespace conflict" do
       it "resolves using 'keep' strategy (first wins)" do
         resolver = described_class.new(empty_report,
-                                       [mock_source1, mock_source2])
+                                       [source1, source2])
         winner = resolver.resolve_conflict(namespace_conflict)
 
-        expect(winner).to eq(mock_source1)
+        expect(winner).to eq(source1)
       end
 
       it "resolves using 'override' strategy (last wins)" do
-        mock_override1 = instance_double(
-          Lutaml::Xsd::PackageSource,
-          package_path: "pkg1.lxr",
-          priority: 0,
-          conflict_resolution: "override",
-        )
-        mock_override2 = instance_double(
-          Lutaml::Xsd::PackageSource,
-          package_path: "pkg2.lxr",
-          priority: 10,
-          conflict_resolution: "override",
-        )
+        override1 = build_package_source("pkg1.lxr", 0, "override")
+        override2 = build_package_source("pkg2.lxr", 10, "override")
 
         conflict = Lutaml::Xsd::Conflicts::NamespaceConflict.from_sources(
           namespace_uri: "http://example.com/ns",
-          sources: [mock_override1, mock_override2],
+          sources: [override1, override2],
         )
 
         resolver = described_class.new(empty_report,
-                                       [mock_override1, mock_override2])
+                                       [override1, override2])
         winner = resolver.resolve_conflict(conflict)
 
-        expect(winner).to eq(mock_override2)
+        expect(winner).to eq(override2)
       end
     end
 
     context "with type conflict" do
       it "resolves using priority and strategy" do
         resolver = described_class.new(empty_report,
-                                       [mock_source1, mock_source2])
+                                       [source1, source2])
         winner = resolver.resolve_conflict(type_conflict)
 
-        expect(winner).to eq(mock_source1)
+        expect(winner).to eq(source1)
       end
     end
 
     context "with schema conflict" do
       it "resolves using priority from source files" do
         resolver = described_class.new(empty_report,
-                                       [mock_source1, mock_source2])
+                                       [source1, source2])
         winner = resolver.resolve_conflict(schema_conflict)
 
-        expect(winner).to eq(mock_source1)
+        expect(winner).to eq(source1)
       end
     end
 
@@ -236,10 +216,10 @@ RSpec.describe Lutaml::Xsd::PackageConflictResolver do
       it "raises PackageMergeError" do
         conflict_with_error = Lutaml::Xsd::Conflicts::NamespaceConflict.from_sources(
           namespace_uri: "http://example.com/ns",
-          sources: [mock_source3],
+          sources: [source3],
         )
 
-        resolver = described_class.new(report_with_conflicts, [mock_source3])
+        resolver = described_class.new(report_with_conflicts, [source3])
 
         expect do
           resolver.resolve_conflict(conflict_with_error)
@@ -254,21 +234,9 @@ RSpec.describe Lutaml::Xsd::PackageConflictResolver do
   describe "resolution priority" do
     it "uses lowest priority number as highest priority" do
       sources = [
-        instance_double(
-          Lutaml::Xsd::PackageSource,
-          priority: 100,
-          conflict_resolution: "keep",
-        ),
-        instance_double(
-          Lutaml::Xsd::PackageSource,
-          priority: 1,
-          conflict_resolution: "keep",
-        ),
-        instance_double(
-          Lutaml::Xsd::PackageSource,
-          priority: 50,
-          conflict_resolution: "keep",
-        ),
+        build_package_source("pkg100.lxr", 100, "keep"),
+        build_package_source("pkg1.lxr", 1, "keep"),
+        build_package_source("pkg50.lxr", 50, "keep"),
       ]
 
       resolver = described_class.new(empty_report, sources)

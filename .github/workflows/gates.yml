@@ -1,0 +1,169 @@
+# SOTA-2027 CI gates (hand-maintained): Ruby compatibility matrix, frontend,
+# axe accessibility audit, coverage baseline, and opt-in W3C ledger.
+name: gates
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+    inputs:
+      run_ledger:
+        description: "Run the full W3C ledger check"
+        type: boolean
+        default: false
+
+jobs:
+  ruby-tests:
+    name: Ruby ${{ matrix.ruby }} tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ["3.2", "3.3", "3.4", "4.0"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+
+      - name: Run RSpec suite
+        run: bundle exec rspec
+
+      - name: Run conformance corpus
+        run: bundle exec rake conformance
+
+  legacy-syntax:
+    name: Ruby ${{ matrix.ruby }} syntax compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ["3.0", "3.1"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+
+      - name: Check Ruby syntax across lib/spec/exe/script
+        run: ruby script/ruby_syntax_check.rb
+
+  frontend:
+    name: Frontend tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend assets
+        run: |
+          cd frontend
+          npm ci
+          npm run build
+
+      - name: Generate SPA fixtures for frontend tests
+        run: bundle exec ruby script/generate_frontend_fixtures.rb
+
+      - name: Run frontend tests
+        run: cd frontend && npm test
+
+  axe:
+    name: Accessibility axe audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend assets
+        run: |
+          cd frontend
+          npm ci
+          npm run build
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+
+      - name: Run axe audit (all SPA views)
+        run: bundle exec rake axe
+
+  coverage:
+    name: Line coverage baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+
+      - name: Run specs with coverage
+        run: COVERAGE=1 bundle exec rspec
+
+      - name: Enforce coverage baseline
+        run: bundle exec ruby script/coverage_check.rb
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: tmp/coverage/coverage.json
+          if-no-files-found: ignore
+
+  ledger:
+    name: W3C ledger (opt-in)
+    if: >
+      (github.event_name == 'pull_request' &&
+       contains(github.event.pull_request.labels.*.name, 'run-ledger')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.run_ledger)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+
+      - name: Measure W3C suite (1.0) and check ledger
+        run: |
+          bundle exec rake conformance:w3c:run
+          bundle exec rake conformance:ledger:check
+
+      - name: Measure W3C suite (1.1) and check ledger
+        run: |
+          W3C_SCHEMA_VERSION=1.1 bundle exec rake conformance:w3c:run
+          LEDGER_VERSION=1.1 bundle exec rake conformance:ledger:check

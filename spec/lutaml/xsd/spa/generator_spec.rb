@@ -4,55 +4,67 @@ require "spec_helper"
 require "lutaml/xsd/spa/generator"
 
 RSpec.describe Lutaml::Xsd::Spa::Generator do
-  let(:mock_schema) do
-    instance_double(
-      Lutaml::Xsd::Schema,
-      name: "test-schema",
-      target_namespace: "http://example.com/test",
-    )
+  let(:schema_xml) do
+    <<~XSD
+      <?xml version="1.0" encoding="UTF-8"?>
+      <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                 targetNamespace="http://example.com/test"
+                 elementFormDefault="qualified">
+        <xs:element name="root" type="xs:string"/>
+      </xs:schema>
+    XSD
   end
 
-  let(:mock_package) do
-    instance_double(
-      Lutaml::Xsd::SchemaRepositoryPackage,
-      schemas: [mock_schema],
-    )
+  let(:repository) do
+    fixture_schema = Lutaml::Xml::Schema::Xsd.parse(schema_xml)
+    Class.new(Lutaml::Xsd::SchemaRepository) do
+      def initialize(schemas)
+        super()
+        @fixture_schemas = schemas
+      end
+
+      def all_schemas
+        @fixture_schemas
+      end
+    end.new({ "test-schema.xsd" => fixture_schema })
   end
 
   let(:output_path) { "/tmp/docs.html" }
 
   describe "#initialize" do
     it "accepts package, output_path, and options" do
-      generator = described_class.new(mock_package, output_path,
+      generator = described_class.new(repository, output_path,
                                       mode: "inlined")
 
-      expect(generator.package).to eq(mock_package)
+      expect(generator.package).to eq(repository)
       expect(generator.output_path).to eq(output_path)
       expect(generator.options[:mode]).to eq("inlined")
     end
 
     it "creates configuration loader" do
-      generator = described_class.new(mock_package, output_path)
+      generator = described_class.new(repository, output_path)
       config_loader = generator.instance_variable_get(:@config_loader)
 
       expect(config_loader).to be_a(Lutaml::Xsd::Spa::ConfigurationLoader)
     end
 
     it "creates schema serializer" do
-      generator = described_class.new(mock_package, output_path)
+      generator = described_class.new(repository, output_path)
       serializer = generator.instance_variable_get(:@serializer)
 
       expect(serializer).to be_a(Lutaml::Xsd::Spa::SchemaSerializer)
-      expect(serializer.repository).to eq(mock_package)
+      expect(serializer.repository).to eq(repository)
     end
   end
 
   describe "#generate" do
-    let(:mock_strategy) do
-      instance_double(
-        Lutaml::Xsd::Spa::Strategies::VueInlinedStrategy,
-        generate: ["/tmp/docs.html"],
+    let(:strategy) do
+      strategy = Lutaml::Xsd::Spa::Strategies::VueInlinedStrategy.new(
+        output_path,
+        Lutaml::Xsd::Spa::ConfigurationLoader.new,
       )
+      allow(strategy).to receive(:generate).and_return([output_path])
+      strategy
     end
 
     let(:serialized_data) do
@@ -71,25 +83,25 @@ RSpec.describe Lutaml::Xsd::Spa::Generator do
 
     context "when inlined mode" do
       it "creates inlined strategy" do
-        generator = described_class.new(mock_package, output_path,
+        generator = described_class.new(repository, output_path,
                                         mode: "inlined", verbose: false)
 
         expect(Lutaml::Xsd::Spa::Strategies::VueInlinedStrategy)
           .to receive(:new)
-          .and_return(mock_strategy)
+          .and_return(strategy)
 
-        expect(mock_strategy).to receive(:generate)
+        expect(strategy).to receive(:generate)
 
         generator.generate
       end
 
       it "returns generated file paths" do
-        generator = described_class.new(mock_package, output_path,
+        generator = described_class.new(repository, output_path,
                                         mode: "inlined", verbose: false)
 
         allow(Lutaml::Xsd::Spa::Strategies::VueInlinedStrategy)
           .to receive(:new)
-          .and_return(mock_strategy)
+          .and_return(strategy)
 
         result = generator.generate
         expect(result).to eq(["/tmp/docs.html"])
@@ -98,19 +110,20 @@ RSpec.describe Lutaml::Xsd::Spa::Generator do
 
     context "when cdn mode" do
       it "creates cdn strategy" do
-        generator = described_class.new(mock_package, output_path,
+        generator = described_class.new(repository, output_path,
                                         mode: "cdn", verbose: false)
 
-        mock_cdn_strategy = instance_double(
-          Lutaml::Xsd::Spa::Strategies::VueCdnStrategy,
-          generate: ["/tmp/docs.html"],
+        cdn_strategy = Lutaml::Xsd::Spa::Strategies::VueCdnStrategy.new(
+          output_path,
+          Lutaml::Xsd::Spa::ConfigurationLoader.new,
         )
+        allow(cdn_strategy).to receive(:generate).and_return([output_path])
 
         expect(Lutaml::Xsd::Spa::Strategies::VueCdnStrategy)
           .to receive(:new)
-          .and_return(mock_cdn_strategy)
+          .and_return(cdn_strategy)
 
-        expect(mock_cdn_strategy).to receive(:generate)
+        expect(cdn_strategy).to receive(:generate).and_return([output_path])
 
         generator.generate
       end
@@ -118,12 +131,12 @@ RSpec.describe Lutaml::Xsd::Spa::Generator do
 
     context "when mode not specified" do
       it "defaults to inlined mode" do
-        generator = described_class.new(mock_package, output_path,
+        generator = described_class.new(repository, output_path,
                                         verbose: false)
 
         expect(Lutaml::Xsd::Spa::Strategies::VueInlinedStrategy)
           .to receive(:new)
-          .and_return(mock_strategy)
+          .and_return(strategy)
 
         generator.generate
       end
@@ -131,7 +144,7 @@ RSpec.describe Lutaml::Xsd::Spa::Generator do
 
     context "when invalid mode" do
       it "raises ArgumentError" do
-        generator = described_class.new(mock_package, output_path,
+        generator = described_class.new(repository, output_path,
                                         mode: "invalid", verbose: false)
 
         expect do
@@ -142,12 +155,12 @@ RSpec.describe Lutaml::Xsd::Spa::Generator do
 
     context "when verbose mode enabled" do
       it "logs progress messages" do
-        generator = described_class.new(mock_package, output_path,
+        generator = described_class.new(repository, output_path,
                                         mode: "inlined", verbose: true)
 
         allow(Lutaml::Xsd::Spa::Strategies::VueInlinedStrategy)
           .to receive(:new)
-          .and_return(mock_strategy)
+          .and_return(strategy)
 
         expect do
           generator.generate
@@ -155,12 +168,12 @@ RSpec.describe Lutaml::Xsd::Spa::Generator do
       end
 
       it "logs strategy selection" do
-        generator = described_class.new(mock_package, output_path,
+        generator = described_class.new(repository, output_path,
                                         mode: "inlined", verbose: true)
 
         allow(Lutaml::Xsd::Spa::Strategies::VueInlinedStrategy)
           .to receive(:new)
-          .and_return(mock_strategy)
+          .and_return(strategy)
 
         expect do
           generator.generate
@@ -168,12 +181,12 @@ RSpec.describe Lutaml::Xsd::Spa::Generator do
       end
 
       it "logs schema count" do
-        generator = described_class.new(mock_package, output_path,
+        generator = described_class.new(repository, output_path,
                                         mode: "inlined", verbose: true)
 
         allow(Lutaml::Xsd::Spa::Strategies::VueInlinedStrategy)
           .to receive(:new)
-          .and_return(mock_strategy)
+          .and_return(strategy)
 
         expect do
           generator.generate
@@ -181,12 +194,12 @@ RSpec.describe Lutaml::Xsd::Spa::Generator do
       end
 
       it "logs file count" do
-        generator = described_class.new(mock_package, output_path,
+        generator = described_class.new(repository, output_path,
                                         mode: "inlined", verbose: true)
 
         allow(Lutaml::Xsd::Spa::Strategies::VueInlinedStrategy)
           .to receive(:new)
-          .and_return(mock_strategy)
+          .and_return(strategy)
 
         expect do
           generator.generate
@@ -196,12 +209,12 @@ RSpec.describe Lutaml::Xsd::Spa::Generator do
 
     context "when verbose mode disabled" do
       it "does not log messages" do
-        generator = described_class.new(mock_package, output_path,
+        generator = described_class.new(repository, output_path,
                                         mode: "inlined", verbose: false)
 
         allow(Lutaml::Xsd::Spa::Strategies::VueInlinedStrategy)
           .to receive(:new)
-          .and_return(mock_strategy)
+          .and_return(strategy)
 
         expect do
           generator.generate
@@ -213,26 +226,26 @@ RSpec.describe Lutaml::Xsd::Spa::Generator do
   describe "private methods" do
     describe "#verbose?" do
       it "returns true when verbose option is true" do
-        generator = described_class.new(mock_package, output_path,
+        generator = described_class.new(repository, output_path,
                                         verbose: true)
         expect(generator.send(:verbose?)).to be true
       end
 
       it "returns false when verbose option is false" do
-        generator = described_class.new(mock_package, output_path,
+        generator = described_class.new(repository, output_path,
                                         verbose: false)
         expect(generator.send(:verbose?)).to be false
       end
 
       it "returns false when verbose option is not set" do
-        generator = described_class.new(mock_package, output_path)
+        generator = described_class.new(repository, output_path)
         expect(generator.send(:verbose?)).to be false
       end
     end
 
     describe "#log" do
       it "outputs message when verbose mode enabled" do
-        generator = described_class.new(mock_package, output_path,
+        generator = described_class.new(repository, output_path,
                                         verbose: true)
 
         expect do
@@ -241,7 +254,7 @@ RSpec.describe Lutaml::Xsd::Spa::Generator do
       end
 
       it "does not output when verbose mode disabled" do
-        generator = described_class.new(mock_package, output_path,
+        generator = described_class.new(repository, output_path,
                                         verbose: false)
 
         expect do
@@ -290,22 +303,20 @@ RSpec.describe Lutaml::Xsd::Spa::Generator do
           config_file.rewind
 
           repository = Lutaml::Xsd::SchemaRepository.from_yaml_file(config_file.path)
-          package = instance_double(
-            Lutaml::Xsd::SchemaRepositoryPackage,
-            schemas: repository.instance_variable_get(:@parsed_schemas)&.all&.values || [],
-          )
 
-          generator = described_class.new(package, "/tmp/composed_docs.html",
+          generator = described_class.new(repository, "/tmp/composed_docs.html",
                                           mode: "inlined", verbose: false)
 
-          mock_strategy = instance_double(
-            Lutaml::Xsd::Spa::Strategies::VueInlinedStrategy,
-            generate: ["/tmp/composed_docs.html"],
+          inlined_strategy = Lutaml::Xsd::Spa::Strategies::VueInlinedStrategy.new(
+            "/tmp/composed_docs.html",
+            Lutaml::Xsd::Spa::ConfigurationLoader.new,
           )
+          allow(inlined_strategy).to receive(:generate)
+            .and_return(["/tmp/composed_docs.html"])
 
           allow(Lutaml::Xsd::Spa::Strategies::VueInlinedStrategy)
             .to receive(:new)
-            .and_return(mock_strategy)
+            .and_return(inlined_strategy)
 
           result = generator.generate
           expect(result).to include("/tmp/composed_docs.html")
@@ -320,12 +331,8 @@ RSpec.describe Lutaml::Xsd::Spa::Generator do
           config_file.rewind
 
           repository = Lutaml::Xsd::SchemaRepository.from_yaml_file(config_file.path)
-          package = instance_double(
-            Lutaml::Xsd::SchemaRepositoryPackage,
-            schemas: repository.instance_variable_get(:@parsed_schemas)&.all&.values || [],
-          )
 
-          generator = described_class.new(package, "/tmp/docs.html",
+          generator = described_class.new(repository, "/tmp/docs.html",
                                           verbose: false)
           serializer = generator.instance_variable_get(:@serializer)
 

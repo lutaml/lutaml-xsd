@@ -47,37 +47,27 @@ RSpec.describe Lutaml::Xsd::SchemaClassifier do
       end
     end
 
-    context "with mock schemas in processed cache" do
+    context "with schemas in processed cache" do
       let(:schema1_path) { "/path/to/schema1.xsd" }
       let(:schema2_path) { "/path/to/schema2.xsd" }
       let(:schema1) do
-        instance_double(
-          Lutaml::Xml::Schema::Xsd::Schema,
-          target_namespace: "http://example.com/schema1",
-          element: [],
-          complex_type: [],
-          simple_type: [],
-          import: [],
-          include: [],
-        )
+        Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+          <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                     targetNamespace="http://example.com/schema1"/>
+        XSD
       end
       let(:schema2) do
-        instance_double(
-          Lutaml::Xml::Schema::Xsd::Schema,
-          target_namespace: "http://example.com/schema2",
-          element: [],
-          complex_type: [],
-          simple_type: [],
-          import: [],
-          include: [],
-        )
+        Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+          <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                     targetNamespace="http://example.com/schema2"/>
+        XSD
       end
 
       before do
         # Clear and setup processed schemas
         repository.register_owned_schema(schema1_path, schema1)
         repository.register_owned_schema(schema2_path, schema2)
-        repository.instance_variable_set(:@files, [schema1_path])
+        repository.files = [schema1_path]
       end
 
       after do
@@ -143,7 +133,7 @@ RSpec.describe Lutaml::Xsd::SchemaClassifier do
 
     describe "#determine_category" do
       before do
-        repository.instance_variable_set(:@files, ["/path/to/schema.xsd"])
+        repository.files = ["/path/to/schema.xsd"]
       end
 
       it "identifies entrypoint schemas" do
@@ -161,15 +151,10 @@ end
 
 RSpec.describe Lutaml::Xsd::SchemaClassificationInfo do
   let(:schema) do
-    instance_double(
-      Lutaml::Xml::Schema::Xsd::Schema,
-      target_namespace: "http://example.com/schema",
-      element: [],
-      complex_type: [],
-      simple_type: [],
-      import: [],
-      include: [],
-    )
+    Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+      <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                 targetNamespace="http://example.com/schema"/>
+    XSD
   end
 
   let(:location) { "/path/to/schema.xsd" }
@@ -186,16 +171,38 @@ RSpec.describe Lutaml::Xsd::SchemaClassificationInfo do
     end
 
     it "counts elements correctly" do
-      allow(schema).to receive(:element).and_return([1, 2, 3])
-      info = described_class.new(schema: schema, location: location,
+      schema_with_elements = Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                   targetNamespace="http://example.com/schema">
+          <xs:element name="a"/>
+          <xs:element name="b"/>
+          <xs:element name="c"/>
+        </xs:schema>
+      XSD
+      info = described_class.new(schema: schema_with_elements,
+                                 location: location,
                                  category: category)
       expect(info.elements_count).to eq(3)
     end
 
     it "counts types correctly" do
-      allow(schema).to receive(:complex_type).and_return([1, 2])
-      allow(schema).to receive(:simple_type).and_return([1, 2, 3])
-      info = described_class.new(schema: schema, location: location,
+      schema_with_types = Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                   targetNamespace="http://example.com/schema">
+          <xs:complexType name="c1"/>
+          <xs:complexType name="c2"/>
+          <xs:simpleType name="s1">
+            <xs:restriction base="xs:string"/>
+          </xs:simpleType>
+          <xs:simpleType name="s2">
+            <xs:restriction base="xs:string"/>
+          </xs:simpleType>
+          <xs:simpleType name="s3">
+            <xs:restriction base="xs:string"/>
+          </xs:simpleType>
+        </xs:schema>
+      XSD
+      info = described_class.new(schema: schema_with_types, location: location,
                                  category: category)
       expect(info.types_count).to eq(5)
     end
@@ -210,8 +217,7 @@ RSpec.describe Lutaml::Xsd::SchemaClassificationInfo do
 
     context "with unresolved external references" do
       let(:import_obj) do
-        instance_double(
-          Lutaml::Xml::Schema::Xsd::Import,
+        Lutaml::Xml::Schema::Xsd::Import.new(
           namespace: "http://example.com/other",
           schema_path: "/path/to/unresolved.xsd",
         )
@@ -254,8 +260,11 @@ RSpec.describe Lutaml::Xsd::SchemaClassificationInfo do
     end
 
     it "handles nil namespace" do
-      allow(schema).to receive(:target_namespace).and_return(nil)
-      info = described_class.new(schema: schema, location: location,
+      schema_without_namespace = Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"/>
+      XSD
+      info = described_class.new(schema: schema_without_namespace,
+                                 location: location,
                                  category: category)
       hash = info.to_h
 
@@ -263,26 +272,29 @@ RSpec.describe Lutaml::Xsd::SchemaClassificationInfo do
     end
 
     it "includes correct counts" do
-      elem1 = instance_double(Lutaml::Xml::Schema::Xsd::Element)
-      elem2 = instance_double(Lutaml::Xml::Schema::Xsd::Element)
-      type1 = instance_double(Lutaml::Xml::Schema::Xsd::ComplexType)
-      type2 = instance_double(Lutaml::Xml::Schema::Xsd::ComplexType)
-      type3 = instance_double(Lutaml::Xml::Schema::Xsd::ComplexType)
-      stype1 = instance_double(Lutaml::Xml::Schema::Xsd::SimpleType)
-      import1 = instance_double(Lutaml::Xml::Schema::Xsd::Import, namespace: "ns1",
-                                                                  schema_path: nil)
-      import2 = instance_double(Lutaml::Xml::Schema::Xsd::Import, namespace: "ns2",
-                                                                  schema_path: nil)
-      include1 = instance_double(Lutaml::Xml::Schema::Xsd::Include,
-                                 schema_path: nil)
+      rich_schema = Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                   targetNamespace="http://example.com/schema">
+          <xs:element name="e1"/>
+          <xs:element name="e2"/>
+          <xs:complexType name="c1"/>
+          <xs:complexType name="c2"/>
+          <xs:complexType name="c3"/>
+          <xs:simpleType name="s1">
+            <xs:restriction base="xs:string"/>
+          </xs:simpleType>
+        </xs:schema>
+      XSD
+      import1 = Lutaml::Xml::Schema::Xsd::Import.new(namespace: "ns1",
+                                                     schema_path: nil)
+      import2 = Lutaml::Xml::Schema::Xsd::Import.new(namespace: "ns2",
+                                                     schema_path: nil)
+      include1 = Lutaml::Xml::Schema::Xsd::Include.new(schema_path: nil)
 
-      allow(schema).to receive(:element).and_return([elem1, elem2])
-      allow(schema).to receive(:complex_type).and_return([type1, type2, type3])
-      allow(schema).to receive(:simple_type).and_return([stype1])
-      allow(schema).to receive(:import).and_return([import1, import2])
-      allow(schema).to receive(:include).and_return([include1])
+      allow(rich_schema).to receive(:import).and_return([import1, import2])
+      allow(rich_schema).to receive(:include).and_return([include1])
 
-      info = described_class.new(schema: schema, location: location,
+      info = described_class.new(schema: rich_schema, location: location,
                                  category: category)
       hash = info.to_h
 
@@ -297,16 +309,14 @@ RSpec.describe Lutaml::Xsd::SchemaClassificationInfo do
 
   describe "external references extraction" do
     let(:import_obj) do
-      instance_double(
-        Lutaml::Xml::Schema::Xsd::Import,
+      Lutaml::Xml::Schema::Xsd::Import.new(
         namespace: "http://example.com/import",
         schema_path: "/path/to/import.xsd",
       )
     end
 
     let(:include_obj) do
-      instance_double(
-        Lutaml::Xml::Schema::Xsd::Include,
+      Lutaml::Xml::Schema::Xsd::Include.new(
         schema_path: "/path/to/include.xsd",
       )
     end
@@ -328,8 +338,7 @@ RSpec.describe Lutaml::Xsd::SchemaClassificationInfo do
   describe "resolution status determination" do
     context "with all references resolved" do
       let(:import_obj) do
-        instance_double(
-          Lutaml::Xml::Schema::Xsd::Import,
+        Lutaml::Xml::Schema::Xsd::Import.new(
           namespace: "http://example.com/import",
           schema_path: "/path/to/import.xsd",
         )
@@ -351,8 +360,7 @@ RSpec.describe Lutaml::Xsd::SchemaClassificationInfo do
 
     context "with unresolved references" do
       let(:import_obj) do
-        instance_double(
-          Lutaml::Xml::Schema::Xsd::Import,
+        Lutaml::Xml::Schema::Xsd::Import.new(
           namespace: "http://example.com/import",
           schema_path: "/path/to/unresolved.xsd",
         )

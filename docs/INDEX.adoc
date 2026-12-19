@@ -88,6 +88,7 @@ For developers and advanced users:
 * **link:advanced/PERFORMANCE_TUNING[Performance tuning]** - Optimization strategies
 * **link:advanced/INTEGRATION_PATTERNS[Integration patterns]** - Using with other tools
 * **link:advanced/DEBUGGING[Debugging guide]** - Troubleshooting techniques
+* **link:RELEASE_CHECKLIST[Release readiness checklist]** - PR gates, ledger, release steps
 
 == Documentation by topic
 
@@ -113,6 +114,12 @@ For developers and advanced users:
 * link:architecture/TYPE_INDEX[Type index] - Index structure
 * link:CLI#type-commands[CLI: Type commands]
 
+=== Validation, Schematron, and model export
+
+* link:SCHEMA_VALIDATION.adoc[Schema validation] - Pre-parsing XSD validation and engine adapters
+* link:SCHEMATRON.adoc[ISO Schematron plugin] - Ruleset phases, abstract patterns, diagnostics
+* link:MODEL_EXPORT.adoc[LutaML model export] - `lutaml-xsd model` class skeletons
+
 === Schema location mappings
 
 * link:SCHEMA_MAPPINGS[Schema mappings] - Basic concepts
@@ -122,7 +129,8 @@ For developers and advanced users:
 
 === Testing and integration
 
-* link:TESTING[Testing with lutaml-xsd] - Test strategies
+* link:TESTING[Testing with lutaml-xsd] - Test strategies and CI gates
+* link:RELEASE_CHECKLIST[Release readiness checklist] - Pre-release gates and steps
 * link:advanced/INTEGRATION_PATTERNS[Integration patterns] - Tool integration
 * link:advanced/DEBUGGING[Debugging] - Troubleshooting
 

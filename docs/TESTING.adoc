@@ -1038,3 +1038,43 @@ end
 * link:DEBUGGING[Debugging] - Debugging strategies
 * link:PACKAGE_CONFIGURATION[Package configuration] - Package options
 * link:INDEX[Documentation index] - All documentation
+
+== CI gates
+
+Pull-request gates live in `.github/workflows/`:
+
+* `rake.yml` (Cimas generic-rake) — `deps:lockfile_check`, RSpec, RuboCop on
+  Ruby 3.4/4.0 across Linux/macOS/Windows.
+* `gates.yml` — RSpec + `rake conformance` on Ruby 3.2/3.3/3.4/4.0; Ruby
+  3.0/3.1 syntax compatibility (`script/ruby_syntax_check.rb`); frontend
+  Vitest + production build; axe accessibility audit (all SPA variants);
+  line-coverage baseline (`COVERAGE=1` + `script/coverage_check.rb`); and an
+  opt-in W3C ledger job triggered by the `run-ledger` PR label or
+  `workflow_dispatch` (`run_ledger: true`).
+* `security.yml` — `bundle-audit check --update` on PRs, main pushes, and a
+  weekly schedule.
+* `ledger.yml` — nightly full W3C suite drift check against the committed
+  baselines.
+
+The full pre-release sequence is in link:RELEASE_CHECKLIST.adoc[Release
+readiness checklist].
+
+=== Running coverage locally
+
+[source,bash]
+----
+# Full suite with line coverage (writes tmp/coverage/coverage.json)
+bundle exec rake coverage:run
+
+# Merge reports and enforce config/coverage_baseline.json
+bundle exec rake coverage:check
+
+# Or both
+bundle exec rake coverage
+----
+
+For memory-guarded chunked runs, set a distinct `COVERAGE_OUTPUT` per chunk
+(e.g. `COVERAGE_OUTPUT=tmp/coverage/chunk-1.json`) and then run
+`bundle exec ruby script/coverage_check.rb --dir tmp/coverage`. The checker
+merges per-line hit arrays before comparing the baseline. Use
+`--update-baseline` only when intentionally refreshing the recorded baseline.

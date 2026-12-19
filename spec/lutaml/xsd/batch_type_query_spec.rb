@@ -5,7 +5,25 @@ require "lutaml/xsd/batch_type_query"
 require "tempfile"
 
 RSpec.describe Lutaml::Xsd::BatchTypeQuery do
-  let(:repository) { instance_double(Lutaml::Xsd::SchemaRepository) }
+  let(:schema) do
+    Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+      <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                 targetNamespace="http://example.com/ns">
+        <xs:complexType name="Type1"/>
+        <xs:simpleType name="Type2">
+          <xs:restriction base="xs:string"/>
+        </xs:simpleType>
+      </xs:schema>
+    XSD
+  end
+
+  let(:repository) do
+    repo = Lutaml::Xsd::SchemaRepository.new
+    repo.configure_namespace(prefix: "ns", uri: "http://example.com/ns")
+    repo.type_index.index_schema(schema, "test.xsd")
+    repo
+  end
+
   let(:batch_query) { described_class.new(repository) }
 
   describe "#initialize" do
@@ -19,42 +37,9 @@ RSpec.describe Lutaml::Xsd::BatchTypeQuery do
     let(:qname2) { "ns:Type2" }
     let(:qname3) { "ns:Type3" }
 
-    let(:result1) do
-      instance_double(
-        Lutaml::Xsd::TypeResolutionResult,
-        resolved?: true,
-        qname: qname1,
-        namespace: "http://example.com/ns",
-        definition: Lutaml::Xml::Schema::Xsd::ComplexType.new,
-      )
-    end
-
-    let(:result2) do
-      instance_double(
-        Lutaml::Xsd::TypeResolutionResult,
-        resolved?: true,
-        qname: qname2,
-        namespace: "http://example.com/ns",
-        definition: instance_double(Lutaml::Xml::Schema::Xsd::SimpleType,
-                                    class: Lutaml::Xml::Schema::Xsd::SimpleType),
-      )
-    end
-
-    let(:result3) do
-      instance_double(
-        Lutaml::Xsd::TypeResolutionResult,
-        resolved?: false,
-        qname: qname3,
-        namespace: nil,
-        definition: nil,
-      )
-    end
-
-    before do
-      allow(repository).to receive(:find_type).with(qname1).and_return(result1)
-      allow(repository).to receive(:find_type).with(qname2).and_return(result2)
-      allow(repository).to receive(:find_type).with(qname3).and_return(result3)
-    end
+    let(:result1) { repository.find_type(qname1) }
+    let(:result2) { repository.find_type(qname2) }
+    let(:result3) { repository.find_type(qname3) }
 
     it "executes batch query for multiple qualified names" do
       results = batch_query.execute([qname1, qname2, qname3])
@@ -84,8 +69,6 @@ RSpec.describe Lutaml::Xsd::BatchTypeQuery do
     end
 
     it "strips whitespace from qualified names" do
-      allow(repository).to receive(:find_type).with(qname1).and_return(result1)
-
       results = batch_query.execute([" #{qname1} ", "  #{qname1}"])
 
       expect(results.size).to eq(2)
@@ -98,34 +81,10 @@ RSpec.describe Lutaml::Xsd::BatchTypeQuery do
     let(:qname1) { "ns:Type1" }
     let(:qname2) { "ns:Type2" }
 
-    let(:result1) do
-      instance_double(
-        Lutaml::Xsd::TypeResolutionResult,
-        resolved?: true,
-        qname: qname1,
-        namespace: "http://example.com/ns",
-        definition: Lutaml::Xml::Schema::Xsd::ComplexType.new,
-      )
-    end
-
-    let(:result2) do
-      instance_double(
-        Lutaml::Xsd::TypeResolutionResult,
-        resolved?: true,
-        qname: qname2,
-        namespace: "http://example.com/ns",
-        definition: instance_double(Lutaml::Xml::Schema::Xsd::SimpleType,
-                                    class: Lutaml::Xml::Schema::Xsd::SimpleType),
-      )
-    end
-
     it "executes batch query from file" do
       file = Tempfile.new("batch_types")
       file.write("#{qname1}\n#{qname2}\n")
       file.close
-
-      allow(repository).to receive(:find_type).with(qname1).and_return(result1)
-      allow(repository).to receive(:find_type).with(qname2).and_return(result2)
 
       results = batch_query.execute_from_file(file.path)
 
@@ -141,9 +100,6 @@ RSpec.describe Lutaml::Xsd::BatchTypeQuery do
       file.write("#{qname1}\n\n#{qname2}\n\n")
       file.close
 
-      allow(repository).to receive(:find_type).with(qname1).and_return(result1)
-      allow(repository).to receive(:find_type).with(qname2).and_return(result2)
-
       results = batch_query.execute_from_file(file.path)
 
       expect(results.size).to eq(2)
@@ -156,32 +112,9 @@ RSpec.describe Lutaml::Xsd::BatchTypeQuery do
     let(:qname1) { "ns:Type1" }
     let(:qname2) { "ns:Type2" }
 
-    let(:result1) do
-      instance_double(
-        Lutaml::Xsd::TypeResolutionResult,
-        resolved?: true,
-        qname: qname1,
-        namespace: "http://example.com/ns",
-        definition: Lutaml::Xml::Schema::Xsd::ComplexType.new,
-      )
-    end
-
-    let(:result2) do
-      instance_double(
-        Lutaml::Xsd::TypeResolutionResult,
-        resolved?: true,
-        qname: qname2,
-        namespace: "http://example.com/ns",
-        definition: instance_double(Lutaml::Xml::Schema::Xsd::SimpleType,
-                                    class: Lutaml::Xml::Schema::Xsd::SimpleType),
-      )
-    end
-
     it "executes batch query from stdin" do
       allow($stdin).to receive(:readlines).and_return(["#{qname1}\n",
                                                        "#{qname2}\n"])
-      allow(repository).to receive(:find_type).with(qname1).and_return(result1)
-      allow(repository).to receive(:find_type).with(qname2).and_return(result2)
 
       results = batch_query.execute_from_stdin
 
@@ -193,8 +126,6 @@ RSpec.describe Lutaml::Xsd::BatchTypeQuery do
     it "ignores empty lines from stdin" do
       allow($stdin).to receive(:readlines).and_return(["#{qname1}\n", "\n",
                                                        "#{qname2}\n", "\n"])
-      allow(repository).to receive(:find_type).with(qname1).and_return(result1)
-      allow(repository).to receive(:find_type).with(qname2).and_return(result2)
 
       results = batch_query.execute_from_stdin
 
@@ -210,11 +141,12 @@ RSpec.describe Lutaml::Xsd::BatchQueryResult do
     Lutaml::Xml::Schema::Xsd::ComplexType.new
   end
   let(:result) do
-    instance_double(
-      Lutaml::Xsd::TypeResolutionResult,
+    Lutaml::Xsd::TypeResolutionResult.success(
       qname: query,
       namespace: "http://example.com/ns",
+      local_name: "Type1",
       definition: definition,
+      schema_file: "test.xsd",
     )
   end
 
@@ -246,11 +178,9 @@ RSpec.describe Lutaml::Xsd::BatchQueryResult do
     context "when not resolved" do
       let(:resolved) { false }
       let(:result) do
-        instance_double(
-          Lutaml::Xsd::TypeResolutionResult,
+        Lutaml::Xsd::TypeResolutionResult.failure(
           qname: query,
-          namespace: nil,
-          definition: nil,
+          error_message: "Type not found",
         )
       end
 

@@ -20,12 +20,19 @@ RSpec.describe Lutaml::Xsd::PackageSource do
   end
 
   let(:repository) do
-    double("SchemaRepository",
-           all_namespaces: [
-             "http://example.com/ns1",
-             "http://example.com/ns2",
-           ],
-           files: ["schema1.xsd", "schema2.xsd"])
+    Lutaml::Xsd::SchemaRepository.new(
+      files: ["schema1.xsd", "schema2.xsd"],
+      namespace_mappings: [
+        Lutaml::Xsd::NamespaceMapping.new(
+          prefix: "ns1",
+          uri: "http://example.com/ns1",
+        ),
+        Lutaml::Xsd::NamespaceMapping.new(
+          prefix: "ns2",
+          uri: "http://example.com/ns2",
+        ),
+      ],
+    )
   end
 
   let(:package_source) do
@@ -103,9 +110,7 @@ RSpec.describe Lutaml::Xsd::PackageSource do
 
     context "when repository.files is nil" do
       let(:repository) do
-        double("SchemaRepository",
-               all_namespaces: [],
-               files: nil)
+        Lutaml::Xsd::SchemaRepository.new(files: nil)
       end
 
       it "returns empty array" do
@@ -201,9 +206,15 @@ RSpec.describe Lutaml::Xsd::PackageSource do
     end
 
     let(:real_repository) do
-      double("SchemaRepository",
-             all_namespaces: ["http://new.example.com/"],
-             files: ["core/schema.xsd"])
+      Lutaml::Xsd::SchemaRepository.new(
+        files: ["core/schema.xsd"],
+        namespace_mappings: [
+          Lutaml::Xsd::NamespaceMapping.new(
+            prefix: "new",
+            uri: "http://new.example.com/",
+          ),
+        ],
+      )
     end
 
     let(:real_source) do

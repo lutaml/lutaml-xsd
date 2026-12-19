@@ -8,6 +8,35 @@ RSpec.describe Lutaml::Xsd::Commands::ValidateCommand do
   let(:xml_file) { "spec/fixtures/valid.xml" }
   let(:options) { { verbose: false } }
 
+  let(:validation_schema) do
+    Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+      <?xml version="1.0" encoding="UTF-8"?>
+      <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+        <xs:element name="root" type="xs:string"/>
+      </xs:schema>
+    XSD
+  end
+
+  let(:validator) do
+    repository = Class.new(Lutaml::Xsd::SchemaRepository) do
+      def initialize(schemas)
+        super()
+        @fixture_schemas = schemas
+      end
+
+      def all_schemas
+        @fixture_schemas
+      end
+    end.new({ "test.xsd" => validation_schema })
+
+    Lutaml::Xsd::Validation::Validator.new(
+      repository,
+      config: {
+        "validation" => { "features" => { "engine_validation" => false } },
+      },
+    )
+  end
+
   describe "#initialize" do
     it "accepts single file" do
       command = described_class.new(xml_file, schema_path, options)
@@ -45,10 +74,7 @@ RSpec.describe Lutaml::Xsd::Commands::ValidateCommand do
       allow(Dir).to receive(:glob).with("*.xml").and_return([xml_file])
       allow(File).to receive(:read).and_return("<root/>")
 
-      validator = double("validator")
       allow(Lutaml::Xsd::Validation::Validator).to receive(:new).and_return(validator)
-      allow(validator).to receive(:validate).and_return(double(valid?: true,
-                                                               errors: []))
 
       expect { pattern_command.run }.to raise_error(SystemExit) do |error|
         expect(error.status).to eq(0)
@@ -62,7 +88,9 @@ RSpec.describe Lutaml::Xsd::Commands::ValidateCommand do
       [
         {
           file: xml_file,
-          result: double(valid?: true, errors: []),
+          result: Lutaml::Xsd::Validation::ValidationResult.new(
+            valid: true, errors: [],
+          ),
         },
       ]
     end
@@ -104,7 +132,12 @@ RSpec.describe Lutaml::Xsd::Commands::ValidateCommand do
 
     it "exits with 0 for valid files" do
       results = [
-        { file: xml_file, result: double(valid?: true, errors: []) },
+        {
+          file: xml_file,
+          result: Lutaml::Xsd::Validation::ValidationResult.new(
+            valid: true, errors: [],
+          ),
+        },
       ]
 
       expect do
@@ -117,7 +150,12 @@ RSpec.describe Lutaml::Xsd::Commands::ValidateCommand do
 
     it "exits with 1 for invalid files" do
       results = [
-        { file: xml_file, result: double(valid?: false, errors: ["error"]) },
+        {
+          file: xml_file,
+          result: Lutaml::Xsd::Validation::ValidationResult.new(
+            valid: false, errors: ["error"],
+          ),
+        },
       ]
 
       expect do

@@ -236,3 +236,21 @@ desc "axe-core accessibility audit of the generated SPA (needs Chrome; skips on 
 task :axe do
   system("bundle exec ruby script/axe_audit") || raise("axe audit failed")
 end
+
+namespace :coverage do
+  desc "Run the full spec suite with line coverage (COVERAGE=1)"
+  task :run do
+    sh({ "COVERAGE" => "1" }, "bundle", "exec", "rspec")
+  end
+
+  desc "Merge coverage reports and enforce config/coverage_baseline.json"
+  task :check do
+    ruby "script/coverage_check.rb"
+  end
+
+  desc "Run specs with coverage and enforce the baseline"
+  task all: %i[run check]
+end
+
+desc "Run the full spec suite with line coverage and enforce the baseline"
+task coverage: "coverage:all"
