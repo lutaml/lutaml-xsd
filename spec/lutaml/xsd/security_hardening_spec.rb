@@ -43,7 +43,7 @@ RSpec.describe "SOTA-2027 security hardening" do
 
   describe "SafeZip" do
     it "rejects traversal, absolute and NUL entry paths" do
-      Dir.mktmpdir do |root|
+      with_writable_temp_dir do |root|
         expect { Lutaml::Xsd::SafeZip.safe_entry_path(root, "../x.xsd") }
           .to raise_error(Lutaml::Xsd::SafeZip::UnsafeEntryPathError)
         expect { Lutaml::Xsd::SafeZip.safe_entry_path(root, "/etc/passwd") }
@@ -54,7 +54,7 @@ RSpec.describe "SOTA-2027 security hardening" do
     end
 
     it "accepts a normal nested entry under the root" do
-      Dir.mktmpdir do |root|
+      with_writable_temp_dir do |root|
         path = Lutaml::Xsd::SafeZip.safe_entry_path(root, "schemas/a.xsd")
         expect(path).to eq(File.join(root, "schemas", "a.xsd"))
       end
@@ -81,7 +81,7 @@ RSpec.describe "SOTA-2027 security hardening" do
 
   describe "package extraction" do
     it "flags unsafe ZIP entries during validation" do
-      Dir.mktmpdir do |dir|
+      with_writable_temp_dir do |dir|
         path = File.join(dir, "evil.lxr")
         write_package(path, {
                         "metadata.yaml" => valid_metadata,
@@ -95,7 +95,7 @@ RSpec.describe "SOTA-2027 security hardening" do
     end
 
     it "refuses to extract a package with a traversal entry" do
-      Dir.mktmpdir do |dir|
+      with_writable_temp_dir do |dir|
         path = File.join(dir, "evil.lxr")
         write_package(path, {
                         "metadata.yaml" => valid_metadata,
@@ -108,7 +108,7 @@ RSpec.describe "SOTA-2027 security hardening" do
     end
 
     it "refuses traversal entries in the serve extractor" do
-      Dir.mktmpdir do |dir|
+      with_writable_temp_dir do |dir|
         path = File.join(dir, "evil.lxr")
         write_package(path, {
                         "../escape.xsd" => xsd_content,
@@ -122,7 +122,7 @@ RSpec.describe "SOTA-2027 security hardening" do
 
   describe "Marshal deserialization" do
     it "does not call Marshal.load on package payloads; it parses XSD sources" do
-      Dir.mktmpdir do |dir|
+      with_writable_temp_dir do |dir|
         path = File.join(dir, "legacy.lxr")
         write_package(path, {
                         "metadata.yaml" => valid_metadata,

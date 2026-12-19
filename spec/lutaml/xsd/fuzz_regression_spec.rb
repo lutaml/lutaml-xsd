@@ -89,7 +89,7 @@ RSpec.describe "Fuzz regression seeds" do
   describe "ZIP entry paths" do
     seeds.each do |seed|
       it "classifies generated entry names safely (seed #{seed})" do
-        Dir.mktmpdir do |root|
+        with_writable_temp_dir do |root|
           rng = Random.new(seed)
           30.times do
             unsafe = rng.rand < 0.5
@@ -138,7 +138,7 @@ RSpec.describe "Fuzz regression seeds" do
         ]
         name = rng.rand < 0.5 ? unsafe_names.sample(random: rng) : "schemas/test.xsd"
 
-        Dir.mktmpdir do |dir|
+        with_writable_temp_dir do |dir|
           package_path = File.join(dir, "fuzz.lxr")
           entries = {
             "metadata.yaml" => valid_metadata,
