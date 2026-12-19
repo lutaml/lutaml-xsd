@@ -1,0 +1,101 @@
+---
+layout: default
+title: Release readiness checklist
+parent: Advanced topics
+nav_order: 4
+---
+= Release readiness checklist
+:toc:
+:toclevels: 2
+
+== Purpose
+
+Checklist for cutting a `lutaml-xsd` release. Every item is automated unless
+marked **manual**; PR gates run on every pull request (`.github/workflows/`).
+
+== Automated PR gates
+
+* [ ] **Core CI** — `.github/workflows/rake.yml` (Cimas generic-rake):
+      `deps:lockfile_check`, RSpec, RuboCop on the default Ruby matrix
+      (Ruby 3.4 and 4.0 on Linux/macOS/Windows).
+* [ ] **Ruby compatibility matrix** — `.github/workflows/gates.yml`
+      `ruby-tests`: RSpec and `rake conformance` on Ruby 3.2, 3.3, 3.4, 4.0
+      (fresh dependency resolution per Ruby).
+* [ ] **Legacy syntax floor** — `gates.yml` `legacy-syntax`: syntax check of
+      every Ruby source file under Ruby 3.0 and 3.1 (the declared floor;
+      the locked runtime dependency stack requires Ruby >= 3.2 to install).
+* [ ] **Frontend** — `gates.yml` `frontend`: `frontend/npm test` (Vitest)
+      and production build (`vue-tsc` + Vite).
+* [ ] **Accessibility** — `gates.yml` `axe`: `rake axe` audits all SPA
+      variants (home, graphs, derivation, dependencies, coverage, diff) with
+      axe-core at WCAG 2.1 AA.
+* [ ] **Coverage** — `gates.yml` `coverage`: `COVERAGE=1 bundle exec rspec`
+      plus `script/coverage_check.rb` enforcing
+      `config/coverage_baseline.json`; coverage JSON is uploaded as an
+      artifact.
+* [ ] **Security audit** — `.github/workflows/security.yml`: `bundle-audit
+      check --update` on PRs, main pushes, and weekly.
+* [ ] **Documentation drift** — `spec/lutaml/xsd/documentation_drift_spec.rb`
+      (gemspec metadata, documented CLI commands, example schemas).
+* [ ] **Conformance** — `rake conformance` pipeline must stay at 100%
+      (53/53 checks); engine findings remain additive/tier-1.
+
+== W3C ledger (opt-in per PR, nightly on main)
+
+The full official W3C suite is expensive and runs:
+
+* Nightly in `.github/workflows/ledger.yml` against the committed baselines
+  (`baseline/w3c_ledger.json` 1.0, `baseline/w3c_ledger_11.json` 1.1).
+* On a PR when the `run-ledger` label is applied (`gates.yml` `ledger` job).
+* Manually via `workflow_dispatch` with `run_ledger: true`.
+
+The ledger must show no regressions from the current baselines
+(99.91% XSD 1.1, 99.89% XSD 1.0; only contested/metadata failures remain).
+
+== Security regression checks
+
+* [ ] `spec/lutaml/xsd/security_hardening_spec.rb`: ZIP traversal, safe YAML,
+      Marshal refusal, entity-expansion caps.
+* [ ] `spec/lutaml/xsd/fuzz_regression_spec.rb`: deterministic seeds for
+      entity expansion, ZIP paths, package loading, document validation.
+* [ ] Release notes do not claim new trusted-boundary guarantees without a
+      matching spec in the list above.
+
+== Release steps (**manual**, owner-gated)
+
+1. Confirm all automated gates above are green on `main` (and the
+   `run-ledger` result when a change touches validation).
+2. Verify the version decision with the repository owner. For lutaml-xsd
+   patch releases use `next_version=patch`; never hand-edit version files.
+3. Dispatch the repository release workflow:
+
+   [source,bash]
+   ----
+   gh workflow run release.yml -f next_version=patch --ref main
+   ----
+
+4. Wait for the release PR (`release/v*`) to be created and its CI to pass;
+   review and merge it per the normal PR flow.
+5. Verify the tag was pushed and the gem was published:
+   - `gh release list` / `git tag --list 'v*'` shows the new tag at the merge
+     commit.
+   - `gem list -r lutaml-xsd` / RubyGems page shows the published version.
+   - The published gem includes pre-built `frontend/dist/*` assets
+     (release `post_install` builds the frontend before packaging).
+6. Update status docs if needed (`docs/INDEX.adoc`, `TODO.VISION.md`) and
+   close any issues with evidence from the gates above.
+
+== Optional checks
+
+* **Benchmarks** — dispatch `.github/workflows/benchmark.yml`
+  (`bundle exec ruby benchmark/sota.rb`) when performance-sensitive code
+  changed; record results in `TODO.performance.md`.
+* **Local memory-guarded suite** — for local full-suite runs, chunk
+  `bundle exec rspec` by directory with an RSS watchdog (cap ~1.5 GB) and
+  run heavy jobs sequentially.
+
+== See also
+
+* link:TESTING[Testing strategies]
+* link:CONFORMANCE[Conformance suite]
+* link:W3C_SUITE[W3C suite]

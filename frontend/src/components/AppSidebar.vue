@@ -340,7 +340,7 @@ function formatDate(isoString?: string): string {
   align-items: center;
   justify-content: center;
   border-radius: 6px;
-  background: var(--color-primary);
+  background: var(--color-primary-dark);
   color: #fff;
   font-weight: 700;
 }
@@ -561,7 +561,7 @@ function formatDate(isoString?: string): string {
   flex-shrink: 0;
   font-size: 0.75rem;
   font-weight: 700;
-  opacity: 0.7;
+  color: var(--text-primary);
 }
 
 .footer-text {

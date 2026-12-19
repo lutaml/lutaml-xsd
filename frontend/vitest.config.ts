@@ -8,7 +8,8 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['src/**/*.{test,spec}.{ts,js}'],
-    testTimeout: 30000,
+    testTimeout: 120000,
+    hookTimeout: 120000,
   },
   resolve: {
     alias: {

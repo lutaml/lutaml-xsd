@@ -4,7 +4,15 @@ require "spec_helper"
 require "lutaml/xsd/xsd_spec_validator"
 
 RSpec.describe Lutaml::Xsd::XsdSpecValidator do
-  let(:repository) { instance_double(Lutaml::Xsd::SchemaRepository) }
+  def parse_schema(xml)
+    Lutaml::Xml::Schema::Xsd.parse(xml)
+  end
+
+  def repository_with(schemas)
+    Struct.new(:all_schemas).new(schemas)
+  end
+
+  let(:repository) { repository_with({}) }
 
   describe "#initialize" do
     it "creates validator with default version 1.0" do
@@ -19,26 +27,16 @@ RSpec.describe Lutaml::Xsd::XsdSpecValidator do
   end
 
   describe "#validate" do
-    let(:mock_schemas) do
-      {
-        "schema1.xsd" => double(
-          target_namespace: "http://example.com/ns1",
-          element_form_default: "qualified",
-          attribute_form_default: "unqualified",
-          import: [],
-          include: [],
-          complex_type: [],
-          simple_type: [],
-          element: [],
-          attribute: [],
-        ),
-      }
+    let(:schema) do
+      parse_schema(<<~XSD)
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                   targetNamespace="http://example.com/ns1"
+                   elementFormDefault="qualified"
+                   attributeFormDefault="unqualified"/>
+      XSD
     end
 
-    before do
-      allow(repository).to receive(:all_schemas)
-        .and_return(mock_schemas)
-    end
+    let(:repository) { repository_with({ "schema1.xsd" => schema }) }
 
     it "returns SpecComplianceReport" do
       validator = described_class.new(repository)
@@ -58,20 +56,12 @@ RSpec.describe Lutaml::Xsd::XsdSpecValidator do
     end
 
     context "with missing target namespace" do
-      let(:mock_schemas) do
-        {
-          "schema1.xsd" => double(
-            target_namespace: nil,
-            element_form_default: "qualified",
-            attribute_form_default: "unqualified",
-            import: [],
-            include: [],
-            complex_type: [],
-            simple_type: [],
-            element: [],
-            attribute: [],
-          ),
-        }
+      let(:schema) do
+        parse_schema(<<~XSD)
+          <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                     elementFormDefault="qualified"
+                     attributeFormDefault="unqualified"/>
+        XSD
       end
 
       it "reports warning for missing target namespace" do
@@ -85,35 +75,21 @@ RSpec.describe Lutaml::Xsd::XsdSpecValidator do
     end
 
     context "with duplicate definitions" do
-      let(:mock_schemas) do
-        {
-          "schema1.xsd" => double(
-            target_namespace: "http://example.com/ns",
-            element_form_default: "qualified",
-            attribute_form_default: "unqualified",
-            import: [],
-            include: [],
-            complex_type: [
-              double(name: "MyType"),
-            ],
-            simple_type: [],
-            element: [],
-            attribute: [],
-          ),
-          "schema2.xsd" => double(
-            target_namespace: "http://example.com/ns",
-            element_form_default: "qualified",
-            attribute_form_default: "unqualified",
-            import: [],
-            include: [],
-            complex_type: [
-              double(name: "MyType"),
-            ],
-            simple_type: [],
-            element: [],
-            attribute: [],
-          ),
+      let(:repository) do
+        schema_xml = <<~XSD
+          <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                     targetNamespace="http://example.com/ns"
+                     elementFormDefault="qualified"
+                     attributeFormDefault="unqualified">
+            <xs:complexType name="MyType"/>
+          </xs:schema>
+        XSD
+
+        schemas = {
+          "schema1.xsd" => parse_schema(schema_xml),
+          "schema2.xsd" => parse_schema(schema_xml),
         }
+        repository_with(schemas)
       end
 
       it "reports error for duplicate type definitions" do
@@ -175,15 +151,17 @@ end
 
 RSpec.describe Lutaml::Xsd::TargetNamespaceRule do
   let(:rule) { described_class.new("1.0") }
-  let(:repository) { instance_double(Lutaml::Xsd::SchemaRepository) }
+
+  def repository_with_schema(schema)
+    Struct.new(:all_schemas).new({ "test.xsd" => schema })
+  end
 
   describe "#validate" do
     it "reports warning for schema without target namespace" do
-      schemas = {
-        "test.xsd" => double(target_namespace: nil),
-      }
-      allow(repository).to receive(:all_schemas)
-        .and_return(schemas)
+      schema = Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"/>
+      XSD
+      repository = repository_with_schema(schema)
 
       result = rule.validate(repository)
 
@@ -193,11 +171,11 @@ RSpec.describe Lutaml::Xsd::TargetNamespaceRule do
     end
 
     it "reports warning for non-URI target namespace" do
-      schemas = {
-        "test.xsd" => double(target_namespace: "just-a-string"),
-      }
-      allow(repository).to receive(:all_schemas)
-        .and_return(schemas)
+      schema = Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                   targetNamespace="just-a-string"/>
+      XSD
+      repository = repository_with_schema(schema)
 
       result = rule.validate(repository)
 
@@ -207,11 +185,11 @@ RSpec.describe Lutaml::Xsd::TargetNamespaceRule do
     end
 
     it "passes for valid HTTP URI namespace" do
-      schemas = {
-        "test.xsd" => double(target_namespace: "http://example.com/ns"),
-      }
-      allow(repository).to receive(:all_schemas)
-        .and_return(schemas)
+      schema = Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                   targetNamespace="http://example.com/ns"/>
+      XSD
+      repository = repository_with_schema(schema)
 
       result = rule.validate(repository)
 
@@ -222,28 +200,27 @@ end
 
 RSpec.describe Lutaml::Xsd::DuplicateDefinitionRule do
   let(:rule) { described_class.new("1.0") }
-  let(:repository) { instance_double(Lutaml::Xsd::SchemaRepository) }
+
+  def schema_with_complex_type(namespace, type_name = "MyType")
+    Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+      <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                 targetNamespace="#{namespace}">
+        <xs:complexType name="#{type_name}"/>
+      </xs:schema>
+    XSD
+  end
+
+  def repository_with(schemas)
+    Struct.new(:all_schemas).new(schemas)
+  end
 
   describe "#validate" do
     it "detects duplicate complex types in same namespace" do
       schemas = {
-        "schema1.xsd" => double(
-          target_namespace: "http://example.com/ns",
-          complex_type: [double(name: "MyType")],
-          simple_type: [],
-          element: [],
-          attribute: [],
-        ),
-        "schema2.xsd" => double(
-          target_namespace: "http://example.com/ns",
-          complex_type: [double(name: "MyType")],
-          simple_type: [],
-          element: [],
-          attribute: [],
-        ),
+        "schema1.xsd" => schema_with_complex_type("http://example.com/ns"),
+        "schema2.xsd" => schema_with_complex_type("http://example.com/ns"),
       }
-      allow(repository).to receive(:all_schemas)
-        .and_return(schemas)
+      repository = repository_with(schemas)
 
       result = rule.validate(repository)
 
@@ -254,23 +231,10 @@ RSpec.describe Lutaml::Xsd::DuplicateDefinitionRule do
 
     it "allows same name in different namespaces" do
       schemas = {
-        "schema1.xsd" => double(
-          target_namespace: "http://example.com/ns1",
-          complex_type: [double(name: "MyType")],
-          simple_type: [],
-          element: [],
-          attribute: [],
-        ),
-        "schema2.xsd" => double(
-          target_namespace: "http://example.com/ns2",
-          complex_type: [double(name: "MyType")],
-          simple_type: [],
-          element: [],
-          attribute: [],
-        ),
+        "schema1.xsd" => schema_with_complex_type("http://example.com/ns1"),
+        "schema2.xsd" => schema_with_complex_type("http://example.com/ns2"),
       }
-      allow(repository).to receive(:all_schemas)
-        .and_return(schemas)
+      repository = repository_with(schemas)
 
       result = rule.validate(repository)
 

@@ -108,7 +108,7 @@ allowing you to shape and structure your data into useful forms.
 * Integration with the `lutaml-model` serialization framework
 * Support for complex types, simple types, elements, attributes, and groups
 * Pattern-based schema location mapping with regular expressions
-* Interactive URL fetching in `build init` with a local cache (parse-time import/include resolution is local/mapping-based)
+* Remote schema handling — parse-time HTTP(S) resolution overridable with schema location mappings, plus interactive fetch with local cache in `build init` (see link:docs/URL_FETCHING.adoc[URL fetching])
 
 [[spa-documentation]]
 == XSD documentation generation

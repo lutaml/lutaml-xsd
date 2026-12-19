@@ -20,6 +20,7 @@ module Lutaml
       MAX_ENTITY_REPLACEMENTS = 1_000_000
       MAX_ENTITY_DECLARATIONS = 10_000
       MAX_EXPANSION_PASSES = 100
+      QUOTE_CHARS = ['"', "'"].freeze
 
       UTF_8_BOM = "\xEF\xBB\xBF"
       UTF_16LE_BOM = "\xFF\xFE"
@@ -143,7 +144,7 @@ max_passes: MAX_EXPANSION_PASSES)
           char = text[index]
           if quote
             quote = nil if char == quote
-          elsif ['"', "'"].include?(char)
+          elsif QUOTE_CHARS.include?(char)
             quote = char
           elsif text[index, 4] == "<!--"
             close = text.index("-->", index + 4)

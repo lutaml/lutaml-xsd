@@ -256,6 +256,7 @@ RSpec.describe Lutaml::Xsd::TypeSearcher do
 
   describe "SearchResult" do
     context "when creating a search result" do
+      let(:definition) { Struct.new(:name).new("BuildingType") }
       let(:result) do
         described_class::SearchResult.new(
           qualified_name: "uro:BuildingType",
@@ -266,7 +267,7 @@ RSpec.describe Lutaml::Xsd::TypeSearcher do
           documentation: "A building type",
           relevance_score: 1000,
           match_type: "exact_name",
-          definition: double("definition"),
+          definition: definition,
         )
       end
 

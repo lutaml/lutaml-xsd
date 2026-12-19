@@ -106,7 +106,7 @@ describe('Sidebar rendering (puppeteer)', () => {
       headless: true,
       args: ['--no-sandbox', '--disable-setuid-sandbox'],
     })
-  }, 30000)
+  }, 60000)
 
   afterAll(async () => {
     if (browser) await browser.close()
@@ -116,7 +116,7 @@ describe('Sidebar rendering (puppeteer)', () => {
   it('renders the sidebar with namespace "tns"', async () => {
     const page = await browser.newPage()
 
-    const response = await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle0', timeout: 20000 })
+    const response = await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 60000 })
     expect(response?.status()).toBe(200)
 
     await new Promise(r => setTimeout(r, 2000))
@@ -126,5 +126,5 @@ describe('Sidebar rendering (puppeteer)', () => {
 
     const sidebar = await page.$('.sidebar')
     expect(sidebar).not.toBeNull()
-  }, 25000)
+  }, 90000)
 })

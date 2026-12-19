@@ -4,7 +4,9 @@ require "spec_helper"
 require "lutaml/xsd/errors/suggesters/fuzzy_matcher"
 
 RSpec.describe Lutaml::Xsd::Errors::Suggesters::FuzzyMatcher do
-  let(:repository) { double("repository") }
+  let(:repository) do
+    Struct.new(:simple_types, :complex_types, :types).new([], [], [])
+  end
   let(:matcher) { described_class.new(repository) }
 
   describe "#levenshtein_distance" do
@@ -48,15 +50,14 @@ RSpec.describe Lutaml::Xsd::Errors::Suggesters::FuzzyMatcher do
   describe "#find_similar_types" do
     let(:simple_types) do
       [
-        double("type", name: "CodeType"),
-        double("type", name: "StringType"),
-        double("type", name: "IntegerType"),
+        Lutaml::Xsd::SimpleType.new(name: "CodeType"),
+        Lutaml::Xsd::SimpleType.new(name: "StringType"),
+        Lutaml::Xsd::SimpleType.new(name: "IntegerType"),
       ]
     end
 
-    before do
-      allow(repository).to receive(:simple_types).and_return(simple_types)
-      allow(repository).to receive(:complex_types).and_return([])
+    let(:repository) do
+      Struct.new(:simple_types, :complex_types, :types).new(simple_types, [], [])
     end
 
     it "finds similar types" do

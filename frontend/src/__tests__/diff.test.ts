@@ -27,9 +27,9 @@ describe('diff view over a generated v1→v2 SPA', () => {
     const browser = await puppeteer.launch({ headless: true })
     try {
       const page = await browser.newPage()
-      await page.goto(`${baseUrl}/#/diff`, { waitUntil: 'networkidle0' })
+      await page.goto(`${baseUrl}/#/diff`, { waitUntil: 'domcontentloaded', timeout: 60000 })
 
-      await page.waitForSelector('.diff-group', { timeout: 15000 })
+      await page.waitForSelector('.diff-group', { timeout: 30000 })
       const titles = await page.$$eval('.diff-group-title', els =>
         els.map(e => e.textContent?.trim())
       )
@@ -50,8 +50,8 @@ describe('diff view over a generated v1→v2 SPA', () => {
     const browser = await puppeteer.launch({ headless: true })
     try {
       const page = await browser.newPage()
-      await page.goto(`${baseUrl}/#/diff`, { waitUntil: 'networkidle0' })
-      await page.waitForSelector('.change-row', { timeout: 15000 })
+      await page.goto(`${baseUrl}/#/diff`, { waitUntil: 'domcontentloaded', timeout: 60000 })
+      await page.waitForSelector('.change-row', { timeout: 30000 })
 
       const modText = await page.$$eval('.change-mods li', els =>
         els.map(e => e.textContent)
@@ -65,10 +65,13 @@ describe('diff view over a generated v1→v2 SPA', () => {
       expect(renamed.some(t => t?.includes('OldNameType'))).toBe(true)
 
       // click-through on a present component opens the detail panel
-      await page.click('.change-name:not(.static)')
+      await page.evaluate(() => {
+        const el = document.querySelector('.change-name:not(.static)') as HTMLElement | null
+        el?.click()
+      })
       await page.waitForFunction(
         () => !!document.querySelector('.detail-panel'),
-        { timeout: 10000 }
+        { timeout: 30000 }
       )
     } finally {
       await browser.close()

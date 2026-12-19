@@ -32,6 +32,23 @@ RSpec.describe Lutaml::Xsd::InteractiveBuilder do
 
   subject(:builder) { described_class.new(entry_points, options) }
 
+  let(:skip_prompt) do
+    prompt_class = Struct.new(:choice, :answer) do
+      def select(*_args, **_kwargs)
+        choice
+      end
+
+      def yes?(*_args, **_kwargs)
+        false
+      end
+
+      def ask(*_args, **_kwargs)
+        answer
+      end
+    end
+    prompt_class.new(:skip, "")
+  end
+
   before do
     # Create fixtures directory if it doesn't exist
     FileUtils.mkdir_p(fixtures_path)
@@ -80,17 +97,15 @@ RSpec.describe Lutaml::Xsd::InteractiveBuilder do
       let(:entry_points) { [File.join(fixtures_path, "simple_schema.xsd")] }
 
       it "processes the schema successfully" do
-        # Mock prompt to avoid interactive input
-        allow(builder).to receive(:prompt).and_return(double(select: :skip,
-                                                             yes?: false, ask: ""))
+        # Stub prompt to avoid interactive input
+        allow(builder).to receive(:prompt).and_return(skip_prompt)
 
         expect { builder.run }.not_to raise_error
         expect(File.exist?(output_file)).to be true
       end
 
       it "generates configuration file" do
-        allow(builder).to receive(:prompt).and_return(double(select: :skip,
-                                                             yes?: false, ask: ""))
+        allow(builder).to receive(:prompt).and_return(skip_prompt)
 
         builder.run
 
@@ -137,10 +152,8 @@ RSpec.describe Lutaml::Xsd::InteractiveBuilder do
       end
 
       it "discovers import dependencies" do
-        # Mock user selecting the imported schema
-        allow(builder).to receive(:prompt).and_return(
-          double(select: :skip, yes?: false, ask: ""),
-        )
+        # Stub user selecting the imported schema
+        allow(builder).to receive(:prompt).and_return(skip_prompt)
 
         builder.run
 
@@ -371,9 +384,7 @@ RSpec.describe Lutaml::Xsd::InteractiveBuilder do
       let(:entry_points) { ["/nonexistent/schema.xsd"] }
 
       it "handles missing entry points gracefully" do
-        allow(builder).to receive(:prompt).and_return(
-          double(select: :skip, yes?: false, ask: ""),
-        )
+        allow(builder).to receive(:prompt).and_return(skip_prompt)
         allow(builder).to receive(:error)
 
         expect { builder.run }.not_to raise_error
@@ -389,9 +400,7 @@ RSpec.describe Lutaml::Xsd::InteractiveBuilder do
       end
 
       it "handles parse errors gracefully" do
-        allow(builder).to receive(:prompt).and_return(
-          double(select: :skip, yes?: false, ask: ""),
-        )
+        allow(builder).to receive(:prompt).and_return(skip_prompt)
         allow(builder).to receive(:verbose_output)
 
         expect { builder.run }.not_to raise_error

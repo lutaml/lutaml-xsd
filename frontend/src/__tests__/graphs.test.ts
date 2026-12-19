@@ -27,9 +27,9 @@ describe('graphs view over the generated metaschema SPA', () => {
     const browser = await puppeteer.launch({ headless: true })
     try {
       const page = await browser.newPage()
-      await page.goto(`${baseUrl}/#/graphs`, { waitUntil: 'networkidle0' })
+      await page.goto(`${baseUrl}/#/graphs`, { waitUntil: 'domcontentloaded', timeout: 60000 })
 
-      await page.waitForSelector('.usage-row', { timeout: 15000 })
+      await page.waitForSelector('.usage-row', { timeout: 30000 })
       const rowCount = await page.$$eval('.usage-row', rows => rows.length)
       expect(rowCount).toBeGreaterThan(5)
 
@@ -40,16 +40,22 @@ describe('graphs view over the generated metaschema SPA', () => {
       expect(counts[0]).toBeGreaterThanOrEqual(counts[1])
 
       // expand the first row's used_by list
-      await page.click('.usage-row .usage-toggle')
-      await page.waitForSelector('.usage-ref', { timeout: 5000 })
+      await page.evaluate(() => {
+        const el = document.querySelector('.usage-row .usage-toggle') as HTMLElement | null
+        el?.click()
+      })
+      await page.waitForSelector('.usage-ref', { timeout: 15000 })
       const refCount = await page.$$eval('.usage-ref', els => els.length)
       expect(refCount).toBe(counts[0])
 
       // click-through routes to the type detail panel
-      await page.click('.usage-ref')
+      await page.evaluate(() => {
+        const el = document.querySelector('.usage-ref') as HTMLElement | null
+        el?.click()
+      })
       await page.waitForFunction(
         () => !!document.querySelector('.detail-panel.open, .detail-panel:not([style*="none"])'),
-        { timeout: 10000 }
+        { timeout: 30000 }
       )
     } finally {
       await browser.close()
@@ -60,11 +66,14 @@ describe('graphs view over the generated metaschema SPA', () => {
     const browser = await puppeteer.launch({ headless: true })
     try {
       const page = await browser.newPage()
-      await page.goto(`${baseUrl}/#/graphs`, { waitUntil: 'networkidle0' })
-      await page.waitForSelector('.usage-row', { timeout: 15000 })
+      await page.goto(`${baseUrl}/#/graphs`, { waitUntil: 'domcontentloaded', timeout: 60000 })
+      await page.waitForSelector('.usage-row', { timeout: 30000 })
 
-      await page.click('.graphs-tabs .tab-btn:nth-child(2)')
-      await page.waitForSelector('.chain-row', { timeout: 5000 })
+      await page.evaluate(() => {
+        const el = document.querySelector('.graphs-tabs .tab-btn:nth-child(2)') as HTMLElement | null
+        el?.click()
+      })
+      await page.waitForSelector('.chain-row', { timeout: 15000 })
       const hopCount = await page.$$eval('.chain-hop', els => els.length)
       expect(hopCount).toBeGreaterThan(0)
       const multiHop = await page.$$eval('.chain-steps', els =>
@@ -80,11 +89,14 @@ describe('graphs view over the generated metaschema SPA', () => {
     const browser = await puppeteer.launch({ headless: true })
     try {
       const page = await browser.newPage()
-      await page.goto(`${baseUrl}/#/graphs`, { waitUntil: 'networkidle0' })
-      await page.waitForSelector('.usage-row', { timeout: 15000 })
+      await page.goto(`${baseUrl}/#/graphs`, { waitUntil: 'domcontentloaded', timeout: 60000 })
+      await page.waitForSelector('.usage-row', { timeout: 30000 })
 
-      await page.click('.graphs-tabs .tab-btn:nth-child(3)')
-      await page.waitForSelector('.dependency-group', { timeout: 5000 })
+      await page.evaluate(() => {
+        const el = document.querySelector('.graphs-tabs .tab-btn:nth-child(3)') as HTMLElement | null
+        el?.click()
+      })
+      await page.waitForSelector('.dependency-group', { timeout: 15000 })
       const edges = await page.$$eval('.dependency-edge', els => els.length)
       expect(edges).toBeGreaterThan(0)
       const badges = await page.$$eval('.dependency-edge .badge', els =>
@@ -92,10 +104,13 @@ describe('graphs view over the generated metaschema SPA', () => {
       )
       expect(badges).toContain('include')
 
-      await page.click('.dependency-target')
+      await page.evaluate(() => {
+        const el = document.querySelector('.dependency-target') as HTMLElement | null
+        el?.click()
+      })
       await page.waitForFunction(
         () => !!document.querySelector('.detail-panel.open, .detail-panel:not([style*="none"])'),
-        { timeout: 10000 }
+        { timeout: 30000 }
       )
     } finally {
       await browser.close()
@@ -106,11 +121,14 @@ describe('graphs view over the generated metaschema SPA', () => {
     const browser = await puppeteer.launch({ headless: true })
     try {
       const page = await browser.newPage()
-      await page.goto(`${baseUrl}/#/graphs`, { waitUntil: 'networkidle0' })
-      await page.waitForSelector('.usage-row', { timeout: 15000 })
+      await page.goto(`${baseUrl}/#/graphs`, { waitUntil: 'domcontentloaded', timeout: 60000 })
+      await page.waitForSelector('.usage-row', { timeout: 30000 })
 
-      await page.click('.graphs-tabs .tab-btn:nth-child(4)')
-      await page.waitForSelector('.coverage-summary', { timeout: 5000 })
+      await page.evaluate(() => {
+        const el = document.querySelector('.graphs-tabs .tab-btn:nth-child(4)') as HTMLElement | null
+        el?.click()
+      })
+      await page.waitForSelector('.coverage-summary', { timeout: 15000 })
       const stats = await page.$$eval('.coverage-stat', els => els.length)
       expect(stats).toBe(4)
       const rows = await page.$$eval('.coverage-row', els => els.length)

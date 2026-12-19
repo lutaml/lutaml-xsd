@@ -24,14 +24,17 @@ RSpec.describe Lutaml::Xsd::ConflictReport do
 
     describe ".from_source" do
       it "creates from PackageSource object" do
-        mock_source = instance_double(
-          Lutaml::Xsd::PackageSource,
+        source = Lutaml::Xsd::PackageSource.new(
           package_path: package_path,
-          priority: priority,
-          conflict_resolution: conflict_resolution,
+          config: Lutaml::Xsd::BasePackageConfig.new(
+            package: package_path,
+            priority: priority,
+            conflict_resolution: conflict_resolution,
+          ),
+          repository: Lutaml::Xsd::SchemaRepository.new,
         )
 
-        info = described_class.from_source(mock_source)
+        info = described_class.from_source(source)
 
         expect(info.package_path).to eq(package_path)
         expect(info.priority).to eq(priority)
@@ -118,19 +121,25 @@ RSpec.describe Lutaml::Xsd::ConflictReport do
       ]
     end
 
-    let(:mock_sources) do
+    let(:package_sources) do
       [
-        instance_double(
-          Lutaml::Xsd::PackageSource,
+        Lutaml::Xsd::PackageSource.new(
           package_path: "pkg1.lxr",
-          priority: 0,
-          conflict_resolution: "keep",
+          config: Lutaml::Xsd::BasePackageConfig.new(
+            package: "pkg1.lxr",
+            priority: 0,
+            conflict_resolution: "keep",
+          ),
+          repository: Lutaml::Xsd::SchemaRepository.new,
         ),
-        instance_double(
-          Lutaml::Xsd::PackageSource,
+        Lutaml::Xsd::PackageSource.new(
           package_path: "pkg2.lxr",
-          priority: 10,
-          conflict_resolution: "override",
+          config: Lutaml::Xsd::BasePackageConfig.new(
+            package: "pkg2.lxr",
+            priority: 10,
+            conflict_resolution: "override",
+          ),
+          repository: Lutaml::Xsd::SchemaRepository.new,
         ),
       ]
     end
@@ -141,13 +150,13 @@ RSpec.describe Lutaml::Xsd::ConflictReport do
           namespace_conflicts: namespace_conflicts,
           type_conflicts: type_conflicts,
           schema_conflicts: schema_conflicts,
-          package_sources: mock_sources,
+          package_sources: package_sources,
         )
 
         expect(report.namespace_conflicts).to eq(namespace_conflicts)
         expect(report.type_conflicts).to eq(type_conflicts)
         expect(report.schema_conflicts).to eq(schema_conflicts)
-        expect(report.package_sources).to eq(mock_sources)
+        expect(report.package_sources).to eq(package_sources)
         expect(report.package_info.size).to eq(2)
       end
 
@@ -156,7 +165,7 @@ RSpec.describe Lutaml::Xsd::ConflictReport do
           namespace_conflicts: [],
           type_conflicts: [],
           schema_conflicts: [],
-          package_sources: mock_sources,
+          package_sources: package_sources,
         )
 
         expect(report.package_info[0].package_path).to eq("pkg1.lxr")
@@ -363,7 +372,7 @@ RSpec.describe Lutaml::Xsd::ConflictReport do
         end
 
         it "does not include runtime package_sources" do
-          report.package_sources = mock_sources
+          report.package_sources = package_sources
           hash = report.to_hash
 
           expect(hash).not_to have_key("package_sources")

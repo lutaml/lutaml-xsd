@@ -23,6 +23,19 @@ RSpec.describe Lutaml::Xsd::NamespacePrefixManager do
 
   let(:manager) { described_class.new(repository) }
 
+  let(:schema_xml) do
+    <<~XSD
+      <?xml version="1.0" encoding="UTF-8"?>
+      <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                 targetNamespace="http://www.opengis.net/gml/3.2"
+                 elementFormDefault="qualified">
+        <xs:element name="root" type="xs:string"/>
+      </xs:schema>
+    XSD
+  end
+
+  let(:schema) { Lutaml::Xml::Schema::Xsd.parse(schema_xml) }
+
   describe "#initialize" do
     it "sets the repository" do
       expect(manager.repository).to eq(repository)
@@ -58,8 +71,6 @@ RSpec.describe Lutaml::Xsd::NamespacePrefixManager do
     end
 
     it "finds schema for namespace" do
-      # Create a mock schema with target namespace
-      schema = double("Schema", target_namespace: "http://www.opengis.net/gml/3.2")
       allow(repository).to receive(:all_schemas)
         .and_return({ "test.xsd" => schema })
 
@@ -75,7 +86,6 @@ RSpec.describe Lutaml::Xsd::NamespacePrefixManager do
     end
 
     it "returns file path for namespace" do
-      schema = double("Schema", target_namespace: "http://www.opengis.net/gml/3.2")
       allow(repository).to receive(:all_schemas)
         .and_return({ "/path/to/gml.xsd" => schema })
 
@@ -93,21 +103,39 @@ RSpec.describe Lutaml::Xsd::NamespacePrefixInfo do
     )
   end
 
+  let(:types_schema) do
+    Lutaml::Xml::Schema::Xsd.parse(<<~XSD)
+      <?xml version="1.0" encoding="UTF-8"?>
+      <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                 targetNamespace="http://example.com/test"
+                 elementFormDefault="qualified">
+        <xs:complexType name="TypeA"/>
+        <xs:simpleType name="TypeB">
+          <xs:restriction base="xs:string"/>
+        </xs:simpleType>
+        <xs:complexType name="TypeC"/>
+      </xs:schema>
+    XSD
+  end
+
   let(:repository) do
     repo = Lutaml::Xsd::SchemaRepository.new(
       namespace_mappings: [mapping],
     )
     repo.instance_variable_set(:@resolved, true)
 
+    complex_types = types_schema.complex_type.to_h { |t| [t.name, t] }
+    simple_types = types_schema.simple_type.to_h { |t| [t.name, t] }
+
     allow(repo).to receive(:all_schemas).and_return({})
     allow(repo).to receive(:types_in_namespace).and_return(
       [
         { type: :complex_type,
-          definition: double(name: "TypeA") },
+          definition: complex_types["TypeA"] },
         { type: :simple_type,
-          definition: double(name: "TypeB") },
+          definition: simple_types["TypeB"] },
         { type: :complex_type,
-          definition: double(name: "TypeC") },
+          definition: complex_types["TypeC"] },
       ],
     )
     repo

@@ -31,10 +31,10 @@ def corpus_path
   corpus
 end
 
-def measure(label, iterations: 5, &)
+def measure(label, iterations: 5, &block)
   gc_was = GC.enable
   GC.start
-  elapsed = Benchmark.realtime { iterations.times(&) }
+  elapsed = Benchmark.realtime { iterations.times(&block) }
   GC.start if gc_was
   format("%-34s %8.1f ms/op", label, (elapsed / iterations) * 1000)
 end

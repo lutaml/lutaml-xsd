@@ -6,13 +6,14 @@ require "lutaml/xsd/rng_to_xsd_converter"
 
 RSpec.describe Lutaml::Xsd::RngToXsdConverter do
   describe "#convert" do
-    let(:fixture_path) do
-      "spec/fixtures/metanorma-model-iso-grammars/bsi.rnc"
+    before(:all) do
+      path = "spec/fixtures/metanorma-model-iso-grammars/bsi.rnc"
+      @schema = described_class.new(
+        Rng.parse_file(path), file_path: path
+      ).convert
     end
 
-    let(:grammar) { Rng.parse_file(fixture_path) }
-    let(:converter) { described_class.new(grammar, file_path: fixture_path) }
-    let(:schema) { converter.convert }
+    let(:schema) { @schema }
 
     it "returns a Schema object" do
       expect(schema).to be_a(Lutaml::Xml::Schema::Xsd::Schema)

@@ -7,18 +7,12 @@ RSpec.describe Lutaml::Xsd::Commands::GenerateSpaCommand do
   let(:package_path) { "/tmp/test.lxr" }
   let(:output_path) { "/tmp/docs.html" }
 
-  let(:mock_package) do
-    instance_double(
-      Lutaml::Xsd::SchemaRepositoryPackage,
-      schemas: [],
-    )
+  let(:package) do
+    Lutaml::Xsd::SchemaRepositoryPackage.new(package_path)
   end
 
-  let(:mock_generator) do
-    instance_double(
-      Lutaml::Xsd::Spa::Generator,
-      generate: ["/tmp/docs.html"],
-    )
+  let(:generator) do
+    Lutaml::Xsd::Spa::Generator.new(package, output_path)
   end
 
   describe "#initialize" do
@@ -38,8 +32,9 @@ RSpec.describe Lutaml::Xsd::Commands::GenerateSpaCommand do
   describe "#run" do
     before do
       allow(File).to receive(:exist?).and_return(true)
-      allow(Lutaml::Xsd::SchemaRepositoryPackage).to receive(:load).and_return(mock_package)
-      allow(Lutaml::Xsd::Spa::Generator).to receive(:new).and_return(mock_generator)
+      allow(Lutaml::Xsd::SchemaRepositoryPackage).to receive(:load).and_return(package)
+      allow(generator).to receive(:generate).and_return(["/tmp/docs.html"])
+      allow(Lutaml::Xsd::Spa::Generator).to receive(:new).and_return(generator)
     end
 
     context "with inlined mode" do
@@ -63,7 +58,7 @@ RSpec.describe Lutaml::Xsd::Commands::GenerateSpaCommand do
 
       it "creates generator with inlined mode" do
         expect(Lutaml::Xsd::Spa::Generator).to receive(:new).with(
-          mock_package,
+          package,
           output_path,
           hash_including(mode: "inlined"),
         )
@@ -71,7 +66,7 @@ RSpec.describe Lutaml::Xsd::Commands::GenerateSpaCommand do
       end
 
       it "generates output" do
-        expect(mock_generator).to receive(:generate)
+        expect(generator).to receive(:generate)
         command.run
       end
 
@@ -92,7 +87,7 @@ RSpec.describe Lutaml::Xsd::Commands::GenerateSpaCommand do
 
       it "creates generator with cdn mode" do
         expect(Lutaml::Xsd::Spa::Generator).to receive(:new).with(
-          mock_package,
+          package,
           output_path,
           hash_including(mode: "cdn"),
         )
@@ -195,7 +190,7 @@ RSpec.describe Lutaml::Xsd::Commands::GenerateSpaCommand do
     let(:command) { described_class.new(package_path, output: output_path) }
 
     before do
-      allow(Lutaml::Xsd::SchemaRepositoryPackage).to receive(:load).and_return(mock_package)
+      allow(Lutaml::Xsd::SchemaRepositoryPackage).to receive(:load).and_return(package)
     end
 
     it "loads package from file" do
@@ -205,7 +200,7 @@ RSpec.describe Lutaml::Xsd::Commands::GenerateSpaCommand do
 
     it "returns package" do
       result = command.send(:load_package)
-      expect(result).to eq(mock_package)
+      expect(result).to eq(package)
     end
 
     context "when verbose mode enabled" do
@@ -234,21 +229,21 @@ RSpec.describe Lutaml::Xsd::Commands::GenerateSpaCommand do
     end
 
     before do
-      allow(Lutaml::Xsd::Spa::Generator).to receive(:new).and_return(mock_generator)
+      allow(Lutaml::Xsd::Spa::Generator).to receive(:new).and_return(generator)
     end
 
     it "creates generator with correct parameters" do
       expect(Lutaml::Xsd::Spa::Generator).to receive(:new).with(
-        mock_package,
+        package,
         output_path,
         hash_including(mode: "inlined"),
       )
-      command.send(:create_generator, mock_package)
+      command.send(:create_generator, package)
     end
 
     it "returns generator" do
-      result = command.send(:create_generator, mock_package)
-      expect(result).to eq(mock_generator)
+      result = command.send(:create_generator, package)
+      expect(result).to eq(generator)
     end
 
     context "when verbose mode enabled" do
@@ -258,13 +253,13 @@ RSpec.describe Lutaml::Xsd::Commands::GenerateSpaCommand do
 
       it "outputs initialization message" do
         expect do
-          command.send(:create_generator, mock_package)
+          command.send(:create_generator, package)
         end.to output(/Initializing SPA generator/).to_stdout
       end
 
       it "outputs success message" do
         expect do
-          command.send(:create_generator, mock_package)
+          command.send(:create_generator, package)
         end.to output(/Generator initialized/).to_stdout
       end
     end

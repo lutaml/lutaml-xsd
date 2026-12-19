@@ -7,19 +7,27 @@ RSpec.describe Lutaml::Xsd::Conflicts::NamespaceConflict do
   let(:package_paths) { ["package1.lxr", "package2.lxr"] }
   let(:priorities) { [0, 10] }
 
-  let(:mock_source1) do
-    instance_double(
-      Lutaml::Xsd::PackageSource,
+  let(:repository) { Lutaml::Xsd::SchemaRepository.new }
+
+  let(:source1) do
+    Lutaml::Xsd::PackageSource.new(
       package_path: package_paths[0],
-      priority: priorities[0],
+      config: Lutaml::Xsd::BasePackageConfig.new(
+        package: package_paths[0],
+        priority: priorities[0],
+      ),
+      repository: repository,
     )
   end
 
-  let(:mock_source2) do
-    instance_double(
-      Lutaml::Xsd::PackageSource,
+  let(:source2) do
+    Lutaml::Xsd::PackageSource.new(
       package_path: package_paths[1],
-      priority: priorities[1],
+      config: Lutaml::Xsd::BasePackageConfig.new(
+        package: package_paths[1],
+        priority: priorities[1],
+      ),
+      repository: repository,
     )
   end
 
@@ -27,19 +35,19 @@ RSpec.describe Lutaml::Xsd::Conflicts::NamespaceConflict do
     it "creates conflict from PackageSource objects" do
       conflict = described_class.from_sources(
         namespace_uri: namespace_uri,
-        sources: [mock_source1, mock_source2],
+        sources: [source1, source2],
       )
 
       expect(conflict.namespace_uri).to eq(namespace_uri)
       expect(conflict.package_paths).to eq(package_paths)
       expect(conflict.priorities).to eq(priorities)
-      expect(conflict.sources).to eq([mock_source1, mock_source2])
+      expect(conflict.sources).to eq([source1, source2])
     end
 
     it "extracts paths and priorities from sources" do
       conflict = described_class.from_sources(
         namespace_uri: namespace_uri,
-        sources: [mock_source1],
+        sources: [source1],
       )
 
       expect(conflict.package_paths).to eq([package_paths[0]])
@@ -73,10 +81,10 @@ RSpec.describe Lutaml::Xsd::Conflicts::NamespaceConflict do
     it "returns source with lowest priority number" do
       conflict = described_class.from_sources(
         namespace_uri: namespace_uri,
-        sources: [mock_source1, mock_source2],
+        sources: [source1, source2],
       )
 
-      expect(conflict.highest_priority_source).to eq(mock_source1)
+      expect(conflict.highest_priority_source).to eq(source1)
     end
 
     it "returns nil when sources not set" do
@@ -153,7 +161,7 @@ RSpec.describe Lutaml::Xsd::Conflicts::NamespaceConflict do
       end
 
       it "does not include runtime sources" do
-        conflict.sources = [mock_source1, mock_source2]
+        conflict.sources = [source1, source2]
         hash = conflict.to_hash
 
         expect(hash).not_to have_key("sources")

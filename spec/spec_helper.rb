@@ -1,5 +1,10 @@
 # frozen_string_literal: true
 
+if ENV["COVERAGE"] == "1"
+  require_relative "support/coverage_reporter"
+  CoverageReporter.start
+end
+
 require "liquid"
 require "lutaml/xsd"
 require "canon"
@@ -19,6 +24,10 @@ RSpec.configure do |config|
 
   config.expect_with :rspec do |c|
     c.syntax = :expect
+  end
+
+  if ENV["COVERAGE"] == "1"
+    config.after(:suite) { CoverageReporter.write_report }
   end
 end
 

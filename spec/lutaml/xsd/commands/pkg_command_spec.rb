@@ -19,18 +19,18 @@ RSpec.describe Lutaml::Xsd::Commands::PkgCommand do
   end
 
   let(:mock_package) do
-    instance_double(
-      Lutaml::Xsd::SchemaRepositoryPackage,
-      load_repository: mock_repository,
-    )
+    pkg = Lutaml::Xsd::SchemaRepositoryPackage.new("test.lxr")
+    allow(pkg).to receive(:load_repository).and_return(mock_repository)
+    pkg
   end
 
   let(:mock_repository) do
-    instance_double(
-      Lutaml::Xsd::SchemaRepository,
+    repo = Lutaml::Xsd::SchemaRepository.new(
       files: ["test.xsd"],
       namespace_mappings: [],
-      statistics: {
+    )
+    allow(repo).to receive(:statistics).and_return(
+      {
         total_schemas: 1,
         total_types: 5,
         total_namespaces: 1,
@@ -40,6 +40,7 @@ RSpec.describe Lutaml::Xsd::Commands::PkgCommand do
         validated: true,
       },
     )
+    repo
   end
 
   describe "#ls with --show-tree option" do
@@ -231,8 +232,8 @@ RSpec.describe Lutaml::Xsd::Commands::PkgCommand do
                                                          verbose: false,
                                                        })
 
-        # Mock package with base_packages metadata
-        mock_pkg = instance_double(Lutaml::Xsd::SchemaRepositoryPackage)
+        # Package with base_packages metadata
+        mock_pkg = Lutaml::Xsd::SchemaRepositoryPackage.new("composed.lxr")
         allow(Lutaml::Xsd::SchemaRepositoryPackage).to receive(:new).and_return(mock_pkg)
         allow(mock_pkg).to receive(:metadata).and_return({
                                                            "name" => "Composed Package",
@@ -263,21 +264,21 @@ RSpec.describe Lutaml::Xsd::Commands::PkgCommand do
                                                          verbose: false,
                                                        })
 
-        # Mock package with inherited mappings
+        # Package with inherited mappings
         mock_mappings = [
-          instance_double(
-            Lutaml::Xsd::SchemaLocationMapping,
+          Lutaml::Xsd::SchemaLocationMapping.new(
             from: "../gml/*.xsd",
             to: "/path/to/gml/\\1",
             pattern: true,
           ),
         ]
 
-        mock_repo = instance_double(
-          Lutaml::Xsd::SchemaRepository,
+        mock_repo = Lutaml::Xsd::SchemaRepository.new(
           schema_location_mappings: mock_mappings,
           namespace_mappings: [],
-          statistics: {
+        )
+        allow(mock_repo).to receive(:statistics).and_return(
+          {
             total_schemas: 1,
             total_types: 5,
             total_namespaces: 1,
@@ -288,7 +289,7 @@ RSpec.describe Lutaml::Xsd::Commands::PkgCommand do
           },
         )
 
-        mock_pkg = instance_double(Lutaml::Xsd::SchemaRepositoryPackage)
+        mock_pkg = Lutaml::Xsd::SchemaRepositoryPackage.new("mapped.lxr")
         allow(Lutaml::Xsd::SchemaRepositoryPackage).to receive(:new).and_return(mock_pkg)
         allow(mock_pkg).to receive(:load_repository).and_return(mock_repo)
         allow(mock_pkg).to receive(:metadata).and_return({
