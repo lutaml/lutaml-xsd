@@ -380,7 +380,7 @@ function formatDate(isoString?: string): string {
   padding: var(--space-2) var(--space-3);
   font-size: var(--text-sm);
   font-weight: 500;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   border-radius: var(--radius-md);
   cursor: pointer;
   transition: all var(--transition-fast);
@@ -393,7 +393,7 @@ function formatDate(isoString?: string): string {
 
 .overview-btn.active {
   background: var(--color-primary-alpha);
-  color: var(--color-primary);
+  color: var(--color-primary-dark);
 }
 
 .sidebar-section {
