@@ -1110,6 +1110,53 @@ end
 ----
 ====
 
+=== Substitution groups and redefined groups
+
+The repository exposes the Schema Object Model relations used by XSD 1.1
+substitution groups and redefined groups:
+
+==== substitution_group_members()
+
+Returns the direct member elements of a substitution-group head, sorted
+alphabetically by element name:
+
+[source,ruby]
+----
+members = repo.substitution_group_members("gml:AbstractGeometry")
+members.each { |element| puts element.name }
+----
+
+==== substitution_group_closure()
+
+Returns the head element followed by the transitive substitution-group
+members in deterministic name order:
+
+[source,ruby]
+----
+closure = repo.substitution_group_closure("gml:AbstractGeometry")
+----
+
+==== resolve_group_reference() and resolve_attribute_group_reference()
+
+Resolve a group or attributeGroup reference (or pass through an inline
+definition), preferring redefined bodies over base definitions:
+
+[source,ruby]
+----
+group = repo.resolve_group_reference("gml:AbstractGeometryGroup")
+attribute_group = repo.resolve_attribute_group_reference(ref_object)
+----
+
+=== Repository-scoped schema collection
+
+`repo.all_schemas` (aliased as `repo.schemas`) returns the repository's own
+schema map; `repo.owned_schemas` returns an immutable copy of the
+repository-owned entries. Registration and reads are mutex-guarded and
+import/include/redefine nested documents are captured into the owning
+repository, so concurrent repositories do not bleed schemas into each
+other. Access to the process-global lutaml processed-schema cache is
+explicit through `Lutaml::Xsd::SchemaRepository.with_global_schema_cache`.
+
 === Validation
 
 The repository can validate schema consistency.
