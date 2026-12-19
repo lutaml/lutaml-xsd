@@ -196,7 +196,7 @@ end
 [source,bash]
 ----
 # Build package with verbose output
-lutaml-xsd pkg build --config config.yml --verbose
+lutaml-xsd build from-config config.yml --verbose
 
 # Check for mapping errors in output
 # Look for: "Failed to resolve schema location"

@@ -31,7 +31,7 @@ puts
 puts "Step 1: Building LXR package from i-UR urban function schema"
 puts "-" * 80
 
-config = YAML.load_file(CONFIG_PATH)
+config = Lutaml::Xsd::SafeYaml.load_file(CONFIG_PATH)
 metadata_config = config["metadata"] || {}
 build_config = config["build"] || {}
 

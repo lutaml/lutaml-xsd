@@ -48,8 +48,10 @@ allowing you to shape and structure your data into useful forms.
   - Schema detail views with elements/types/attributes tables
   - Interactive group tree view with nested choices and sequences
   - Inline complex type display for anonymous types within elements
+  - Graph views: Usage, Derivation, Dependencies, Coverage, and schema Diff
   - Hash-based navigation with browser back/forward support
   - Dark mode with automatic theme detection
+  - Live validation playground via `lutaml-xsd serve`
 * <<rng-rnc-support,RELAX NG (RNG/RNC) support>> - Convert and build from
   RELAX NG schemas
   - Automatic RNG/RNC to XSD conversion via `RngToXsdConverter`
@@ -60,7 +62,15 @@ allowing you to shape and structure your data into useful forms.
   - Pre-parsing validation to ensure valid XSD schema documents
   - Automatic detection of XSD 1.0 vs 1.1 features
   - Support for both W3C XML Schema 1.0 and 1.1 standards
-  - Comprehensive error messages for invalid schemas
+  - Comprehensive error messages for invalid schemas (`SchemaValidator`,
+    `lutaml-xsd validate-schema`)
+* link:docs/SCHEMATRON.adoc[ISO Schematron plugin] - Evaluate ISO/IEC
+  19757-3 rulesets alongside XSD validation
+  - Phases, abstract patterns/rules, relative includes, diagnostics and
+    message templates
+  - CLI `--schematron` / `--schematron-phase` and configuration/API support
+* link:docs/MODEL_EXPORT.adoc[LutaML model export] - `lutaml-xsd model`
+  generates `Lutaml::Model::Serializable` class skeletons per namespace
 * <<package-composition,Package composition>> - Compose multiple LXR packages with
   conflict detection and resolution
   - Configurable conflict resolution strategies (keep, override, error)
@@ -69,10 +79,13 @@ allowing you to shape and structure your data into useful forms.
   - Priority-based conflict resolution
   - See link:docs/PACKAGE_COMPOSITION.adoc[Package Composition Guide]
 * <<cli-commands,Command-line interface>>
-  - `pkg` commands for package inspection
-  - `xml` commands for XML validation
+  - `pkg` commands for package inspection and queries
+  - `xml` commands for XML validation (including Schematron rulesets)
   - `build` commands for package creation
+  - `model` command for LutaML model class export
+  - `validate-schema` command for pre-parsing XSD validation
   - `spa` command for documentation generation
+  - `serve` command for the live validation playground
 * <<lxr-packages,LXR (LutaML XSD Repository) packages>> for distributable,
   pre-indexed schema collections
 * <<parsing-xsd,XSD file parsing>> with full schema structure support
@@ -83,7 +96,7 @@ allowing you to shape and structure your data into useful forms.
   redirection
 * <<schema-repository,SchemaRepository>> for namespace-aware type resolution
   across multiple schemas
-* Multiple serialization formats (marshal, json, yaml, parse)
+* Multiple serialization formats (parse, json, yaml, marshal; default: parse)
 * Flexible package configuration with three independent axes (XSD mode,
   resolution mode, serialization format)
 * Interactive package building from XSD files
@@ -95,7 +108,7 @@ allowing you to shape and structure your data into useful forms.
 * Integration with the `lutaml-model` serialization framework
 * Support for complex types, simple types, elements, attributes, and groups
 * Pattern-based schema location mapping with regular expressions
-* URL fetching for remote schemas with local caching support
+* Interactive URL fetching in `build init` with a local cache (parse-time import/include resolution is local/mapping-based)
 
 [[spa-documentation]]
 == XSD documentation generation
@@ -279,7 +292,7 @@ Then build the package as usual:
 
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml --output schema.lxr
+lutaml-xsd build from-config config.yml --output schema.lxr
 ----
 
 During package creation, the RNG/RNC file is automatically converted to XSD.
@@ -350,9 +363,35 @@ handling, `xsi:type` dynamic resolution, key/keyref/unique identity
 constraints, and schema-side Unique Particle Attribution checking via
 `Lutaml::Xsd::Validation::UniqueParticleAttribution`.
 
-The pipeline passes 42/42 checks of its conformance corpus
+The pipeline passes 53/53 checks of its conformance corpus
 (`rake conformance`); measured results live in `docs/CONFORMANCE.adoc` and
 `TODO.conformance.md`.
+
+=== Validation engine adapters
+
+XML parsing and serialization go through Moxml; the active adapter decides
+what the native validation engine can do. Instance validation always runs the
+Ruby rule pipeline, and layers `Moxml::XSD` findings through
+`Lutaml::Xsd::Validation::EngineContext` when the adapter ships an XSD
+validator (`code: "engine_validation"`):
+
+* **leptris** (preferred, bundled in the development Gemfile) — native XSD
+  engine through `Moxml::XSD`; compiles multi-document schema sets as one
+  schema set.
+* **nokogiri** (fallback when bundled) — tier-1 `Moxml::XSD` validation;
+  capabilities vary by engine (e.g. set compilation and builtin lexical
+  tables), and `EngineContext` falls back to per-schema compiles or Ruby
+  checks when an engine face is unavailable.
+* **rexml** (pure-Ruby adapter) — no XSD validator; engine validation is
+  inert and the Ruby rule pipeline alone decides.
+
+Engine findings are additive and arbitrated against Ruby verdicts; they never
+turn a Ruby-invalid document valid. Schemas skipped by the engine's
+occurrence-product guard or with compile errors stay Ruby-decided. XSD 1.1
+assertions use the Ruby `AssertionEvaluator` when no engine result is
+available and fail closed with `assertion_evaluation_unavailable` for
+unsupported expressions. Disable the engine phase with
+`validation.features.engine_validation: false`.
 
 === W3C XML Schema Test Suite conformance
 
@@ -424,7 +463,7 @@ The playground needs the `webrick` gem, which is a Gemfile-side
 dependency of this repository only — the gem deliberately does not
 declare it (optional tooling stays out of the gemspec). Add `gem
 "webrick"` to your bundle to use `serve`. Validation runs through the
-same production pipeline as `lutaml-xsd validate` (the Ruby rule engine
+same production pipeline as `lutaml-xsd xml validate` (the Ruby rule engine
 plus additive engine findings). The playground UI itself is generated
 into the SPA (the beaker icon in the header) — build the frontend and
 serve the package to use it.
@@ -669,24 +708,26 @@ The validator provides clear error messages with context:
 ====
 [source,bash]
 ----
-# Missing XML Schema namespace
+# Wrong or missing XML Schema namespace
 $ lutaml-xsd validate-schema bad-schema.xsd
 
 ✗ bad-schema.xsd
-  Error: Schema element must be in the XML Schema namespace
-  (http://www.w3.org/2001/XMLSchema)
+  Error: Not a valid XSD schema: 'schema' element has invalid namespace
+  'http://example.com/wrong' (expected http://www.w3.org/2001/XMLSchema)
 
 # Using XSD 1.1 features with 1.0 validator
 $ lutaml-xsd validate-schema schema-with-assert.xsd --version 1.0
 
 ✗ schema-with-assert.xsd
-  Error: XSD 1.1 features detected (xs:assert) but validating as XSD 1.0
+  Error: Schema uses XSD 1.1 features but validator is set to version 1.0.
+  Features found: xs:assert. Use SchemaValidator.new(version: '1.1') to
+  validate XSD 1.1 schemas.
 
 # Malformed XML
 $ lutaml-xsd validate-schema malformed.xsd
 
 ✗ malformed.xsd
-  Error: Invalid XML syntax: Missing closing tag
+  Error: Invalid XML syntax: ...
 ----
 ====
 
@@ -700,434 +741,215 @@ $ lutaml-xsd validate-schema malformed.xsd
 
 === General
 
-The `lutaml-xsd` command-line interface provides powerful tools for inspecting,
-querying, and managing XSD schema packages. Commands are organized into four
-MECE (Mutually Exclusive, Collectively Exhaustive) categories based on what
-they operate on.
+The `lutaml-xsd` command-line interface provides tools for validating XSD
+schema documents and XML instances, querying and inspecting LXR packages,
+building packages, exporting LutaML models, and generating interactive
+documentation.
+
+All commands accept the global `--verbose` flag.
 
 === Command structure
-
-The CLI follows this structure:
 
 [source,bash]
 ----
 lutaml-xsd <CATEGORY> <command> [arguments] [options]
 ----
 
-Where `<CATEGORY>` is one of:
+Top-level commands:
 
-`pkg`:: Package inspection commands (operate on `.lxr` files)
-`xml`:: XML validation commands (operate on `.xml` files)
-`build`:: Package creation commands (operate on `.yml` configs)
-`spa`:: Documentation generation (operate on `.lxr` files)
+`build`:: Package creation (`from-config`, `init`, `quick`, `auto`,
+  `validate`, `validate-resolution`)
+`xml`:: XML instance validation (`validate`)
+`validate-schema`:: Pre-parsing validation of XSD schema documents
+`pkg`:: Package inspection and queries (operates on `.lxr` files)
+`spa`:: SPA documentation generation
+`model`:: LutaML model class export
+`serve`:: Live validation playground server
+`version`:: Print the installed version
 
-This structure ensures:
+=== validate-schema (XSD schema validation)
 
-* **Mutually exclusive**: Each command belongs to exactly one category
-* **Collectively exhaustive**: All operations are covered
-* **Clear separation**: Commands grouped by input type, not feature
-
-=== PKG commands (package inspection)
-
-All commands for inspecting and querying LXR packages.
-
-==== Listing schemas
-
-List all schemas in a package with namespace URIs.
+Validate one or more schema documents for XML well-formedness, schema
+root/namespace, and XSD 1.0/1.1 compatibility.
 
 [source,bash]
 ----
-# List all schemas
-lutaml-xsd pkg ls <package.lxr>
-
-# Detailed listing (like ls -l)
-lutaml-xsd pkg ls --long <package.lxr>
-
-# Tree view of package contents
-lutaml-xsd pkg tree <package.lxr>
-
-# Full package details
-lutaml-xsd pkg inspect <package.lxr>
+lutaml-xsd validate-schema SCHEMA_FILES... [--version 1.0|1.1]
+                                       [--format text|json|yaml] [--verbose]
 ----
 
-.Listing schemas with namespace URIs
-[example]
-====
-[source,bash]
-----
-$ lutaml-xsd pkg ls pkg/urban_function_repository.lxr
+Options:
 
-SCHEMAS (119 total)
-┌─────────────────────────────────────────┬───────────────────┬──────────┬───────┐
-│ Namespace URI                           │ File              │ Elements │ Types │
-├─────────────────────────────────────────┼───────────────────┼──────────┼───────┤
-│ https://www.geospatial.jp/iur/urf/3.2   │ urbanFunction.xsd │      245 │ 1,164 │
-│ http://www.w3.org/1999/xlink            │ xlinks.xsd        │       12 │    25 │
-│ http://www.opengis.net/gml/3.2          │ basicTypes.xsd    │       89 │   234 │
-│ ... (ALL 119 schemas shown)             │                   │          │       │
-└─────────────────────────────────────────┴───────────────────┴──────────┴───────┘
-
-⭐ 1 entrypoint, 118 dependencies
-----
-
-The output uses the `table-tennis` gem for beautiful terminal tables with:
-
-* Auto-theming based on terminal background (light/dark)
-* Zebra striping for readability
-* Proper column alignment
-* Unicode box-drawing characters
-
-All listings show **complete output** with no truncation.
-====
-
-==== Entrypoints and dependencies
-
-Show which XSD files are entry points and their dependency tree.
+`--version VERSION`:: XSD version to validate against (default: `1.0`)
+`--format FORMAT`:: Output format: `text` (default), `json`, or `yaml`
+`--verbose`:: Include the detected XSD version in each result
 
 [source,bash]
 ----
-# List entrypoints and dependencies
-lutaml-xsd pkg entrypoints <package.lxr>
+# Validate one or more schemas
+lutaml-xsd validate-schema schema.xsd
+lutaml-xsd validate-schema schemas/*.xsd
 
-# Show dependency tree from entrypoints
-lutaml-xsd pkg entrypoints --tree <package.lxr>
+# Validate as XSD 1.1
+lutaml-xsd validate-schema schema.xsd --version 1.1
 
-# Limit tree depth
-lutaml-xsd pkg entrypoints --tree --depth 3 <package.lxr>
+# Machine-readable output for CI
+lutaml-xsd validate-schema schemas/*.xsd --format json
 ----
 
-.Viewing entrypoint dependency tree
-[example]
-====
-[source,bash]
-----
-$ lutaml-xsd pkg entrypoints --tree pkg/urban_function_repository.lxr
+Text output prints `✓ file` / `✗ file` lines with the error message for
+invalid files, followed by a `Summary:` block (`Total`, `Valid`, `Invalid`).
+JSON and YAML output carry a `summary` object and a `results` array (`file`,
+`valid`, optional `error`, and `detected_version` when `--verbose` is used).
+The command exits non-zero when any file is invalid.
 
-ENTRYPOINTS & DEPENDENCY TREE
-═══════════════════════════════════════════════════════════════
+=== pkg commands (package inspection)
 
-📄 urbanFunction.xsd ⭐ ENTRYPOINT
-   URI: https://www.geospatial.jp/iur/urf/3.2
-   Types: 1,164 | Elements: 245
-
-   ├── import → xlinks.xsd
-   │   URI: http://www.w3.org/1999/xlink
-   │   └── (no dependencies)
-   │
-   ├── import → uro/UrbanObject.xsd
-   │   URI: https://www.geospatial.jp/iur/uro/3.2
-   │   ├── import → gml/Feature.xsd
-   │   │   URI: http://www.opengis.net/gml/3.2
-   │   │   ├── include → gmlBase.xsd
-   │   │   │   ├── include → basicTypes.xsd
-   │   │   │   │   ├── include → dictionary.xsd
-   │   │   │   │   └── include → gmlBase.xsd (↻ circular)
-   │   │   │   └── include → feature.xsd
-   │   │   │       └── ... (all shown)
-   │   │   │
-   │   │   ├── import → core/CityModel.xsd
-   │   │   │   URI: http://www.opengis.net/citygml/3.0
-   │   │   │   └── ... (all shown here)
-   │   │   │
-   │   │   └── import → gml/AbstractGML.xsd
-   │   │       URI: http://www.opengis.net/gml/3.2
-   │   │       └── (resolved above)
-   │   │
-   │   └── import → gml/AbstractGML.xsd
-   │       URI: http://www.opengis.net/gml/3.2
-   │       └── (resolved above)
-   │
-   └── (17 more levels shown)
-
-118 dependencies total → Review ↻
-----
-
-The tree view:
-
-* Shows complete import/include hierarchy
-* Displays namespace URI for each schema
-* Identifies circular dependencies
-* Never truncates output
-====
-
-==== Type definition display
-
-Show the actual XSD definition for types, elements, and attributes.
+`pkg` exposes inspection, query, and verification subcommands:
 
 [source,bash]
 ----
-# Show type XSD definition
-lutaml-xsd pkg type-def <qname> <package.lxr>
-
-# Show element XSD definition
-lutaml-xsd pkg element-def <qname> <package.lxr>
-
-# Show attribute XSD definition
-lutaml-xsd pkg attribute-def <qname> <package.lxr>
+lutaml-xsd pkg ls PACKAGE            [--format text|json|yaml] [--classify]
+lutaml-xsd pkg tree PACKAGE          [--show-sizes] [--no-color] [--format tree|flat]
+lutaml-xsd pkg inspect PACKAGE       [--format text|json|yaml]
+lutaml-xsd pkg stats PACKAGE         [--format text|json|yaml]
+lutaml-xsd pkg extract PACKAGE SCHEMA [--output PATH]
+lutaml-xsd pkg coverage PACKAGE      [--entry NAME] [--format text|json|yaml]
+lutaml-xsd pkg verify PACKAGE        [--xsd-version 1.0|1.1] [--strict] [--format text|json|yaml]
+lutaml-xsd pkg entrypoints PACKAGE   [--tree] [--depth N]
+lutaml-xsd pkg search QUERY PACKAGE  [--in both|name|doc] [--namespace URI]
+                                     [--category CATEGORY] [--limit N]
+                                     [--format text|json|yaml]
+lutaml-xsd pkg type-def QNAME PACKAGE
+lutaml-xsd pkg element-def QNAME PACKAGE
+lutaml-xsd pkg attribute-def QNAME PACKAGE
+lutaml-xsd pkg namespace-types URI PACKAGE [--format text|json|yaml]
+lutaml-xsd pkg namespace-elements URI PACKAGE [--format text|json|yaml]
 ----
 
-.Displaying type definitions with XSD source
-[example]
-====
-[source,bash]
-----
-$ lutaml-xsd pkg type-def "gml:PointType" gml.lxr
-
-TYPE DEFINITION: gml:PointType
-═══════════════════════════════════════════════════════════════
-Namespace: http://www.opengis.net/gml/3.2
-File: geometryBasic0d1d.xsd
-Line: 156
-Category: Complex Type
-
-XSD DEFINITION:
-───────────────────────────────────────────────────────────────
-<xs:complexType name="PointType">
-  <xs:annotation>
-    <xs:documentation>
-      A Point is defined by a single coordinate tuple.
-    </xs:documentation>
-  </xs:annotation>
-  <xs:complexContent>
-    <xs:extension base="gml:AbstractGeometricPrimitiveType">
-      <xs:sequence>
-        <xs:choice>
-          <xs:element ref="gml:pos"/>
-          <xs:element ref="gml:coordinates"/>
-        </xs:choice>
-      </xs:sequence>
-    </xs:extension>
-  </xs:complexContent>
-</xs:complexType>
-
-INHERITS FROM:
-  gml:AbstractGeometricPrimitiveType
-    └─ gml:AbstractGeometryType
-       └─ gml:AbstractGMLType
-
-USED BY (15 types):
-┌────────────────────────────┬─────────────────┐
-│ Type                       │ Location        │
-├────────────────────────────┼─────────────────┤
-│ gml:PointPropertyType      │ geometry.xsd:89 │
-│ gml:MultiPointType         │ geometry.xsd:234│
-│ ... (all 15 shown)         │                 │
-└────────────────────────────┴─────────────────┘
-----
-
-This command:
-
-* Shows the exact XSD source code
-* Displays file location with line number
-* Shows inheritance hierarchy
-* Lists all types that use this definition
-* Always includes namespace URIs
-====
-
-==== Namespace filtering
-
-Show all types, elements, or attributes in a specific namespace.
+Nested `pkg` subcommands:
 
 [source,bash]
 ----
-# Show all types in a namespace
-lutaml-xsd pkg namespace-types <uri-or-prefix> <package.lxr>
+# Types
+lutaml-xsd pkg type find QNAME PACKAGE [--batch] [--batch-file FILE] [--format FORMAT]
+lutaml-xsd pkg type list PACKAGE [--namespace URI] [--category CATEGORY]
+                                 [--format text|json|yaml]
+lutaml-xsd pkg type dependencies QNAME PACKAGE [--depth N] [--direction both|...]
+lutaml-xsd pkg type dependents QNAME PACKAGE [--format FORMAT]
+lutaml-xsd pkg type hierarchy QNAME PACKAGE [--depth N] [--direction both|...]
 
-# Show all elements in a namespace
-lutaml-xsd pkg namespace-elements <uri-or-prefix> <package.lxr>
+# Namespaces
+lutaml-xsd pkg namespace list PACKAGE [--format text|json|yaml] [--[no-]show-counts]
+lutaml-xsd pkg namespace show URI PACKAGE [--format FORMAT] [--[no-]show-types]
+lutaml-xsd pkg namespace prefixes PACKAGE [--format FORMAT]
+lutaml-xsd pkg namespace remap PACKAGE --change OLD NEW [--output PATH]
 
-# Show all attributes in a namespace
-lutaml-xsd pkg namespace-attributes <uri-or-prefix> <package.lxr>
+# Elements
+lutaml-xsd pkg element list PACKAGE [--namespace URI] [--format FORMAT]
+lutaml-xsd pkg element show NAME PACKAGE [--[no-]show-type] [--[no-]show-attributes]
+lutaml-xsd pkg element usage NAME PACKAGE
+lutaml-xsd pkg element by-namespace PACKAGE [--namespace URI] [--format FORMAT]
+
+# Metadata
+lutaml-xsd pkg metadata get PACKAGE [KEY] [--all] [--format text|json|yaml]
+lutaml-xsd pkg metadata set PACKAGE --set KEY=VALUE [--output PATH]
 ----
 
-.Filtering types by namespace
-[example]
-====
-[source,bash]
-----
-$ lutaml-xsd pkg namespace-types "urf" pkg/urban_function_repository.lxr
-
-NAMESPACE: https://www.geospatial.jp/iur/urf/3.2 (prefix: urf)
-═══════════════════════════════════════════════════════════════
-
-COMPLEX TYPES (892)
-┌──────────────────────────────────┬──────────┬────────────┬──────────────┐
-│ Type Name                        │ Elements │ Attributes │ Base Type    │
-├──────────────────────────────────┼──────────┼────────────┼──────────────┤
-│ urf:UrbanFacilityType            │       12 │          3 │ gml:Feature  │
-│ urf:PublicTransportationType     │        8 │          2 │ gml:Feature  │
-│ ... (ALL 892 types shown)        │          │            │              │
-└──────────────────────────────────┴──────────┴────────────┴──────────────┘
-
-SIMPLE TYPES (25)
-┌──────────────────────────────────┬───────────────┬─────────────┐
-│ Type Name                        │ Base Type     │ Restriction │
-├──────────────────────────────────┼───────────────┼─────────────┤
-│ urf:StatusType                   │ xs:string     │ enumeration │
-│ urf:CategoryType                 │ xs:string     │ enumeration │
-│ ... (ALL 25 shown)               │               │             │
-└──────────────────────────────────┴───────────────┴─────────────┘
-----
-
-This is useful for:
-
-* Understanding what's defined in each namespace
-* Finding all types from a specific schema standard
-* Comparing type coverage across namespaces
-====
-
-==== Type queries
-
-Query and explore types within a package.
+=== xml commands (XML validation)
 
 [source,bash]
 ----
-# Find a specific type
-lutaml-xsd pkg type <qname> <package.lxr>
-
-# Show type dependencies
-lutaml-xsd pkg type-deps <qname> <package.lxr>
-
-# Show what depends on a type
-lutaml-xsd pkg type-uses <qname> <package.lxr>
-
-# Show type hierarchy
-lutaml-xsd pkg type-hierarchy <qname> <package.lxr>
-
-# List all types
-lutaml-xsd pkg type-list <package.lxr>
+lutaml-xsd xml validate FILES... SCHEMA [--config CONFIG] [--format text|json|yaml]
+                                        [--max-errors N] [--schematron RULESET.sch]
+                                        [--schematron-phase PHASE]
 ----
 
-==== Package statistics
+The last positional argument is the schema package (`.lxr`); preceding
+arguments are XML instance files (glob patterns are expanded). The exit code
+is non-zero when validation fails. `--schematron` evaluates an ISO Schematron
+ruleset alongside the schema.
 
-Display package statistics and metrics.
+=== build commands (package creation)
 
 [source,bash]
 ----
-# Show package statistics
-lutaml-xsd pkg stats <package.lxr>
-
-# Coverage analysis from entry points
-lutaml-xsd pkg coverage <package.lxr> --entry <schema-name>
-----
-
-=== XML commands (XML validation)
-
-Validate XML instance files against XSD schemas.
-
-[source,bash]
-----
-# Validate against a schema file
-lutaml-xsd xml validate <file.xml> --schema <file.xsd>
-
-# Validate against a package
-lutaml-xsd xml validate <file.xml> --package <file.lxr>
-
-# Batch validation
-lutaml-xsd xml validate-batch <directory/> --package <file.lxr>
-----
-
-=== BUILD commands (package creation)
-
-Create LXR packages from configurations. Supports XSD, RNG, and RNC input
-files.
-
-[source,bash]
-----
-# Build from YAML config (XSD files)
-lutaml-xsd pkg build <config.yml>
-
-# Build from RNG/RNC files (automatically converted to XSD)
-lutaml-xsd pkg build <config.yml>  # config.yml can reference .rng/.rnc files
+# Build from YAML configuration (supports .xsd, .rng, .rnc inputs)
+lutaml-xsd build from-config CONFIG [--output PATH] [--xsd-mode include_all|allow_external]
+                                    [--resolution-mode resolved|bare]
+                                    [--serialization-format parse|json|yaml|marshal]
+                                    [--name NAME] [--version VERSION]
+                                    [--description DESC] [--validate]
 
 # Interactive initialization
-lutaml-xsd build init <entrypoint.xsd>
+lutaml-xsd build init ENTRY_POINTS... [--search-paths DIRS] [--output FILE]
+                                      [--local] [--no-fetch] [--fetch-timeout SECONDS]
+                                      [--resume]
 
 # Quick build + validate + stats
-lutaml-xsd build quick <config.yml>
+lutaml-xsd build quick CONFIG [--output PATH] [--no-validate] [--no-stats]
 
-# Build with smart caching
-lutaml-xsd build auto <config.yml>
+# Auto-build with smart caching
+lutaml-xsd build auto CONFIG [--output PATH] [--force]
+
+# Validate an existing package
+lutaml-xsd build validate PACKAGE [--format text|json|yaml] [--strict]
+
+# Validate that all references are resolved
+lutaml-xsd build validate-resolution PACKAGE [--format text|json|yaml] [--strict]
 ----
 
-==== Build warnings
+Aliases: `build q` (`quick`), `build ab` (`auto`), `build vr`
+(`validate-resolution`).
 
-When building packages, individual warnings are displayed for any unresolved
-references.
+Default serialization format is `parse`: the package stores the XSD sources
+and no Marshal payload. Marshaling packages for an untrusted boundary is
+disabled on load; use `parse`, `json`, or `yaml` for packages that cross a
+trust boundary.
 
-.Package build with warnings
-[example]
-====
-[source,bash]
-----
-$ lutaml-xsd pkg build config.yml
-
-Building package from config...
-
-✓ Parsing urbanFunction.xsd
-✓ Resolving imports: xlinks.xsd
-⚠ Warning: Reference not resolved in UrbanObject.xsd:234
-    Type "core:BuildingType" not found
-    Namespace: http://www.opengis.net/citygml/3.0
-    Hint: Add core CityGML schemas to dependencies
-
-✓ Resolving imports: gml/Feature.xsd
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Status: ✓ Package created with 1 warning(s)
-Action: Review warnings and update config if needed
-----
-====
-
-Each warning shows:
-
-* Location (file and line number)
-* Unresolved reference name
-* Namespace URI
-* Actionable hint for resolution
-====
-
-=== SPA command (documentation generation)
-
-Generate documentation from LXR packages.
+=== spa command (documentation generation)
 
 [source,bash]
 ----
-# Generate single-file documentation
-lutaml-xsd spa <package.lxr> --output docs.html
-
-# Generate with custom title
-lutaml-xsd spa <package.lxr> --output docs.html --title "My Docs"
+lutaml-xsd spa PACKAGE --output docs.html [--mode inlined|cdn] [--config FILE]
+                       [--title TITLE] [--diff PREVIOUS_PACKAGE]
 ----
+
+`--mode inlined` (default) produces a single self-contained HTML file;
+`cdn` writes separate assets. `--diff` embeds the component-level schema diff
+against a previous package version in the SPA Diff tab.
+
+=== model command (LutaML model export)
+
+[source,bash]
+----
+lutaml-xsd model PACKAGE --output DIR [--module-name GeneratedModels]
+----
+
+Exports one Ruby file per target namespace containing
+`Lutaml::Model::Serializable` class skeletons. See
+link:docs/MODEL_EXPORT.adoc[Model Export] for mapping rules and the loss
+table.
+
+=== serve command (live validation playground)
+
+[source,bash]
+----
+lutaml-xsd serve PACKAGE [--port 4567] [--bind-address 127.0.0.1]
+                         [--auth-token TOKEN] [--schematron RULESET.sch]
+                         [--schematron-phase PHASE]
+----
+
+Serves the SPA with live validation endpoints (`POST /api/validate`). The
+server binds loopback by default; set `--auth-token` to require an
+`X-Auth-Token` header or `Authorization: Bearer` token. Request bodies are
+capped at 1 MB. Requires the `webrick` gem (optional tooling; add it to your
+bundle to use `serve`).
 
 === Table formatting
 
-All CLI table output uses the `table-tennis` gem for beautiful, auto-themed
-terminal tables.
-
-Features:
-
-* **Auto-theming**: Detects terminal background (light/dark)
-* **Zebra stripes**: Alternating row colors for readability
-* **Color scales**: Numeric columns use color gradients
-* **Row numbers**: Optional line numbering
-* **Search highlighting**: Highlights search terms in output
-
-.Table display features
-[example]
-====
-[source,bash]
-----
-# Tables automatically adapt to your terminal theme
-$ lutaml-xsd pkg ls package.lxr
-
-# In dark terminal: light text on dark background
-# In light terminal: dark text on light background
-
-# Zebra stripes improve readability for long lists
-# Color scales visualize numeric columns (more = redder/greener)
-----
-====
+CLI table output uses the `table-tennis` gem for auto-themed tables with
+zebra striping, color scales, and search highlighting.
 
 
 == Installation
@@ -1450,7 +1272,7 @@ Share complete schema sets with collaborators or users:
 [source,bash]
 ----
 # Create a CityGML package
-lutaml-xsd pkg build citygml.yaml -o citygml-2.0.lxr
+lutaml-xsd build from-config citygml.yaml -o citygml-2.0.lxr
 
 # Distribute the single .lxr file
 # Recipients can immediately use it without setup
@@ -1491,10 +1313,10 @@ Query types and relationships for documentation generation:
 [source,bash]
 ----
 # List all types
-lutaml-xsd type list --from schemas.lxr --format yaml > types.yaml
+lutaml-xsd pkg type list schemas.lxr --format yaml > types.yaml
 
 # Find specific types
-lutaml-xsd type find "gml:CodeType" --from schemas.lxr
+lutaml-xsd pkg type find "gml:CodeType" schemas.lxr
 ----
 
 ==== Version control schemas
@@ -1517,12 +1339,12 @@ Work without network access to remote schemas:
 [source,bash]
 ----
 # Build package with all dependencies bundled
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --xsd-mode include_all \
   --output offline_schemas.lxr
 
 # Use offline
-lutaml-xsd type find "uro:BuildingType" --from offline_schemas.lxr
+lutaml-xsd pkg type find "uro:BuildingType" offline_schemas.lxr
 ----
 
 === LXR configuration options
@@ -1608,33 +1430,32 @@ Controls whether schemas are pre-serialized:
 
 Controls how schemas are serialized (only relevant for `resolved` mode):
 
-`marshal` (recommended for Ruby)::
-  * Ruby's native serialization format
-  * Fastest serialization and deserialization
-  * Binary format, not human-readable
-  * Ruby version dependent
-  * Best for Ruby-only applications (editable inheritance resolution and per-schema alias hints)
+`parse` (default)::
+  * No serialization; the package stores XSD sources and parses on load
+  * Smallest package size
+  * Always fresh parsing
+  * Slowest loading
+  * Safe for packages crossing a trust boundary
 
 `json`::
   * JSON serialization format
   * Cross-platform and cross-language compatible
   * Human-readable text format
   * Slower than marshal
-  * Good for interoperability (but must account for Ruby-incompatible types like Time if interacting with Ruby/Riex outside the schema repo)
+  * Safe for packages crossing a trust boundary
 
 `yaml`::
   * YAML serialization format
   * Most human-readable
   * Excellent for debugging
-  * Slowest format
-  * Best for development and inspection (readable inheritance resolution hints and per-schema alias properties)
+  * Slowest serialized format
+  * Safe for packages crossing a trust boundary
 
-`parse`::
-  * No serialization, always parse XSD files
-  * Smallest package size
-  * Always fresh parsing
-  * Slowest loading
-  * Best when schemas change frequently (must reconstruct every query)
+`marshal`::
+  * Ruby's native serialization format; fastest load for trusted local packages
+  * Binary format, not human-readable, Ruby version dependent
+  * **Not safe for untrusted packages**: Marshal deserialization is disabled
+    on untrusted loads (the bundled XSD sources are parsed instead)
 
 === Creating LXR packages
 
@@ -1703,7 +1524,7 @@ Build the package:
 
 [source,bash]
 ----
-lutaml-xsd pkg build config/urban_function_repository.yaml \
+lutaml-xsd build from-config config/urban_function_repository.yaml \
   --name "Urban Function Schema Repository" \
   --version "3.2" \
   --description "i-UR Urban Function schema with dependencies" \
@@ -1740,7 +1561,7 @@ Validating package...
 
 For quick package creation with a simple configuration, create a minimal YAML file:
 
-NOTE: The `pkg build` command requires a YAML configuration file as input. Direct XSD file input is not supported.
+NOTE: The `build from-config` command requires a YAML configuration file as input. Direct XSD file input is not supported.
 
 .Building a package with minimal YAML configuration
 [example]
@@ -1759,11 +1580,11 @@ Then build the package:
 
 [source,bash]
 ----
-# Build with defaults (include_all, resolved, marshal)
-lutaml-xsd pkg build minimal_config.yaml
+# Build with defaults (include_all, resolved, parse)
+lutaml-xsd build from-config minimal_config.yaml
 
 # Build with custom options
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --name "Urban Function Schema" \
   --version "3.2" \
   --description "i-UR Urban Function schema collection" \
@@ -1774,19 +1595,19 @@ lutaml-xsd pkg build config.yaml \
   --validate
 
 # Build with JSON format for cross-platform use
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --serialization-format json \
   --output schema.lxr
 
 # Build bare package (parse on load)
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --resolution-mode bare \
   --output schema_bare.lxr
 ----
 
 ==== CLI build options
 
-The `lutaml-xsd pkg build` command supports these options:
+The `lutaml-xsd build from-config` command supports these options:
 
 `--output, -o PATH`::
   Output package path (default: `pkg/<name>.lxr`)
@@ -1798,8 +1619,8 @@ The `lutaml-xsd pkg build` command supports these options:
   Resolution mode: `resolved` or `bare` (default: `resolved`)
 
 `--serialization-format FORMAT`::
-  Serialization format: `marshal`, `json`, `yaml`, or `parse` (default:
-  `marshal`)
+  Serialization format: `parse`, `json`, `yaml`, or `marshal` (default:
+  `parse`)
 
 `--name NAME`::
   Package name for metadata
@@ -1867,19 +1688,19 @@ The CLI provides convenient commands for working with packages:
 [source,bash]
 ----
 # Display package metadata
-lutaml-xsd package info pkg/urban_function.lxr
+lutaml-xsd pkg inspect pkg/urban_function.lxr
 
 # Validate package structure
-lutaml-xsd package validate pkg/urban_function.lxr
+lutaml-xsd build validate pkg/urban_function.lxr
 
 # Validate with strict mode (fail on warnings)
-lutaml-xsd package validate pkg/urban_function.lxr --strict
+lutaml-xsd build validate pkg/urban_function.lxr --strict
 
 # Get validation results in JSON
-lutaml-xsd package validate pkg/urban_function.lxr --format json
+lutaml-xsd build validate pkg/urban_function.lxr --format json
 ----
 
-Output from `package info`:
+Output from `pkg inspect`:
 
 ----
 Package: urban_function.lxr
@@ -1895,7 +1716,7 @@ lutaml_xsd_version: 1.0.4
 created_by: lutaml-xsd CLI
 xsd_mode: include_all
 resolution_mode: resolved
-serialization_format: marshal
+serialization_format: parse
 files: 1
 namespace_mappings: 4
 schema_location_mappings: 2
@@ -1907,24 +1728,24 @@ schema_location_mappings: 2
 [source,bash]
 ----
 # Find a specific type
-lutaml-xsd type find "gml:CodeType" --from pkg/urban_function.lxr
+lutaml-xsd pkg type find "gml:CodeType" pkg/urban_function.lxr
 
 # Find with JSON output
-lutaml-xsd type find "gml:CodeType" \
-  --from pkg/urban_function.lxr \
+lutaml-xsd pkg type find "gml:CodeType" \
+  pkg/urban_function.lxr \
   --format json
 
 # List all types
-lutaml-xsd type list --from pkg/urban_function.lxr
+lutaml-xsd pkg type list pkg/urban_function.lxr
 
 # List types in specific namespace
-lutaml-xsd type list \
-  --from pkg/urban_function.lxr \
+lutaml-xsd pkg type list \
+  pkg/urban_function.lxr \
   --namespace "http://www.opengis.net/gml/3.2"
 
 # List types by category
-lutaml-xsd type list \
-  --from pkg/urban_function.lxr \
+lutaml-xsd pkg type list \
+  pkg/urban_function.lxr \
   --category complex_type
 ----
 
@@ -1960,10 +1781,10 @@ Simple Content:
 [source,bash]
 ----
 # Display repository statistics
-lutaml-xsd stats show pkg/urban_function.lxr
+lutaml-xsd pkg stats pkg/urban_function.lxr
 
 # Get statistics in YAML format
-lutaml-xsd stats show pkg/urban_function.lxr --format yaml
+lutaml-xsd pkg stats pkg/urban_function.lxr --format yaml
 ----
 
 Output:
@@ -1991,18 +1812,18 @@ Find types in the default namespace:
 [source,bash]
 ----
 # Find types in test namespace
-rutaml-xsd type find "gml:name" --from package.lxr
-rutaml-xsd type find "gml:name" --from package.lxr --tree
+rutaml-xsd type find "gml:name" package.lxr
+rutaml-xsd type find "gml:name" package.lxr --tree
 
 # Find types in "test" namespace
 rutaml-xsd type find "{http://www.opengis.net/gml/3.2}name" \
-   --from package.lxr
+   package.lxr
 rutaml-xsd type find "{http://www.opengis.net/gml/3.2}name" \
-   --from package.lxr --tree
+   package.lxr --tree
 
 # Find types anywhere
-rutaml-xsd type find "name" --from package.lxr
-rutaml-xsd type find "name" --from package.lxr --tree
+rutaml-xsd type find "name" package.lxr
+rutaml-xsd type find "name" package.lxr --tree
 ----
 
 == Finding types with the Ruby API

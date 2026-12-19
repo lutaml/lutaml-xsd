@@ -207,7 +207,7 @@ iur-project/
 ====
 [source,bash]
 ----
-lutaml-xsd pkg build config/urban_function.yml \
+lutaml-xsd build from-config config/urban_function.yml \
   --name "i-UR Urban Function Repository" \
   --version "3.2" \
   --description "i-UR Urban Function schema with dependencies" \
@@ -262,16 +262,16 @@ Package validated successfully!
 [source,bash]
 ----
 # Find urban planning zone types
-lutaml-xsd type find "urf:UseDistrict" --from pkg/urban_function.lxr
-lutaml-xsd type find "urf:UrbanPlanningArea" --from pkg/urban_function.lxr
+lutaml-xsd pkg type find "urf:UseDistrict" pkg/urban_function.lxr
+lutaml-xsd pkg type find "urf:UrbanPlanningArea" pkg/urban_function.lxr
 
 # List all urban function types
-lutaml-xsd type list \
-  --from pkg/urban_function.lxr \
+lutaml-xsd pkg type list \
+  pkg/urban_function.lxr \
   --namespace "https://www.geospatial.jp/iur/urf/3.2"
 
 # Get package statistics
-lutaml-xsd stats show pkg/urban_function.lxr
+lutaml-xsd pkg stats pkg/urban_function.lxr
 ----
 
 Output:

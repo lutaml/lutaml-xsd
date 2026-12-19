@@ -242,10 +242,10 @@ Search for definition types:
 [source,bash]
 ----
 # Search for definition types
-lutaml-xsd search Definition metaschema.lxr
+lutaml-xsd pkg search Definition metaschema.lxr
 
 # Search for constraint types
-lutaml-xsd search Constraint metaschema.lxr
+lutaml-xsd pkg search Constraint metaschema.lxr
 
 # List all types
 lutaml-xsd pkg list-types metaschema.lxr

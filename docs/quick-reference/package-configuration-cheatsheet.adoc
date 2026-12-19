@@ -15,118 +15,100 @@ nav_order: 1
 | Axis | Options | When to Use | Example
 
 | **XSD Mode**
-| `parse`, `bundled`, `all`
-| `parse`: Parse on demand +
-`bundled`: Include XSD files +
-`all`: Both modes
-| `xsd_mode: "bundled"`
+| `include_all`, `allow_external`
+| `include_all`: Bundle resolved local XSD files (default) +
+`allow_external`: Keep external references
+| `--xsd-mode include_all`
 
 | **Resolution Mode**
-| `local`, `remote`, `all`
-| `local`: Offline only +
-`remote`: Allow URLs +
-`all`: Try local first
-| `resolution_mode: "local"`
+| `resolved`, `bare`
+| `resolved`: Pre-serialized resolved schemas (default) +
+`bare`: Parse XSD files on load
+| `--resolution-mode resolved`
 
-| **Serialization**
-| `marshal`, `json`, `yaml`
-| `marshal`: Fastest +
-`json`: Portable +
-`yaml`: Human-readable
-| `serialization: "marshal"`
+| **Serialization Format**
+| `parse`, `json`, `yaml`, `marshal`
+| `parse`: Default, smallest, safe for untrusted packages +
+`json`/`yaml`: Portable pre-serialized data +
+`marshal`: Opt-in for trusted local Ruby packages only
+| `--serialization-format parse`
 |===
 
 == Quick configuration patterns
 
 [cols="2,3,3",options="header"]
 |===
-| Use Case | Configuration | Notes
+| Use Case | CLI Options | Notes
 
-| **Offline development**
-| `xsd_mode: "bundled"` +
-`resolution_mode: "local"` +
-`serialization: "marshal"`
-| Fast, no network access
+| **Default / untrusted distribution**
+| `--xsd-mode include_all --resolution-mode resolved --serialization-format parse`
+| Safe for untrusted packages; smallest package
 
-| **CI/CD pipeline**
-| `xsd_mode: "parse"` +
-`resolution_mode: "all"` +
-`serialization: "json"`
-| Portable, can fetch remote
+| **Portable pre-serialized**
+| `--xsd-mode include_all --resolution-mode resolved --serialization-format json`
+| Cross-language, human-readable data
 
-| **Production deployment**
-| `xsd_mode: "bundled"` +
-`resolution_mode: "local"` +
-`serialization: "marshal"`
-| Self-contained, fastest
+| **Trusted local Ruby app**
+| `--xsd-mode include_all --resolution-mode resolved --serialization-format marshal`
+| Fastest pre-serialized load; not for untrusted loads
 
-| **Schema analysis**
-| `xsd_mode: "all"` +
-`resolution_mode: "all"` +
-`serialization: "yaml"`
-| Maximum flexibility
-
-| **Docker container**
-| `xsd_mode: "bundled"` +
-`resolution_mode: "local"` +
-`serialization: "marshal"`
-| No external dependencies
+| **Bare package**
+| `--resolution-mode bare --serialization-format parse`
+| Schemas parsed on load; no `schemas_data/` directory
 |===
 
 == Configuration file template
 
 [source,yaml]
 ----
-# Basic package configuration
-xsd_mode: "bundled"           # parse, bundled, or all
-resolution_mode: "local"      # local, remote, or all
-serialization: "marshal"      # marshal, json, or yaml
+# Package configuration
+files:                                  # required: .xsd, .rng, or .rnc paths
+  - path/to/main.xsd
 
-# Schema mappings (optional)
-schema_location_mappings:
-  - pattern: "https://example.com/schemas/(.*)"
-    path: "./schemas/$1"
+schema_location_mappings:               # optional: redirect imports/includes
+  - from: !ruby/regexp '/^https?:\/\/example\.com\/schemas\/(.*)$/'
+    to: './schemas/$1'
 
-# Namespace mappings (optional)
-namespace_mappings:
-  ex: "http://example.com/ns"
-  gml: "http://www.opengis.net/gml/3.2"
+namespace_mappings:                     # optional: prefix-to-URI mappings
+  - prefix: "ex"
+    uri: "http://example.com/ns"
 
-# Index configuration (optional)
-build_type_index: true
+# Optional metadata and build settings read by `build from-config`
+metadata:
+  name: "Example Schemas"
+  version: "1.0.0"
+  description: "Example schema package"
+
+build:
+  xsd_mode: include_all
+  resolution_mode: resolved
+  serialization_format: parse
 ----
 
-== Configuration combinations
+== CLI flag equivalents
 
-=== Maximum performance
-[source,yaml]
-----
-xsd_mode: "bundled"
-resolution_mode: "local"
-serialization: "marshal"
-build_type_index: true
-----
+[cols="2,3",options="header"]
+|===
+| Flag | Values
 
-=== Maximum portability
-[source,yaml]
-----
-xsd_mode: "bundled"
-resolution_mode: "local"
-serialization: "json"
-build_type_index: true
-----
+| `--xsd-mode`
+| `include_all` (default), `allow_external`
 
-=== Development/debugging
-[source,yaml]
-----
-xsd_mode: "all"
-resolution_mode: "all"
-serialization: "yaml"
-build_type_index: true
-----
+| `--resolution-mode`
+| `resolved` (default), `bare`
+
+| `--serialization-format`
+| `parse` (default), `json`, `yaml`, `marshal`
+
+| `--validate`
+| Validate the package after building
+
+| `--output, -o`
+| Output package path (default: `pkg/<name>.lxr`)
+|===
 
 == See also
 
 * link:../PACKAGE_CONFIGURATION[Full package configuration guide]
-* link:../CLI#package-build[CLI package build command]
+* link:../CLI#build-commands[CLI build commands]
 * link:../guides/CREATING_PACKAGES[Creating packages guide]

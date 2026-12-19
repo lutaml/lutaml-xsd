@@ -193,7 +193,7 @@ schema_location_mappings:
 +
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml --verbose
+lutaml-xsd build from-config config.yml --verbose
 ----
 
 2. Test regex patterns separately:
@@ -336,7 +336,7 @@ For production (fastest loading and queries):
 
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --xsd-mode include_all \
   --resolution-mode resolved \
   --serialization-format marshal
@@ -550,7 +550,7 @@ Use semantic versioning in package metadata:
 
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --name "My Schemas" \
   --version "2.1.0" \
   --output schemas-2.1.0.lxr
@@ -626,7 +626,7 @@ jobs:
       - uses: actions/checkout@v3
       - uses: ruby/setup-ruby@v1
       - run: gem install lutaml-xsd
-      - run: lutaml-xsd pkg build config.yml
+      - run: lutaml-xsd build from-config config.yml
       - uses: actions/upload-artifact@v3
         with:
           name: schemas

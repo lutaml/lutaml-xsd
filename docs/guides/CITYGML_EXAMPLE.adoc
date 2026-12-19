@@ -288,7 +288,7 @@ Build a complete, self-contained CityGML package:
 ====
 [source,bash]
 ----
-lutaml-xsd pkg build config/citygml-2.0.yml \
+lutaml-xsd build from-config config/citygml-2.0.yml \
   --name "CityGML 2.0 Schemas" \
   --version "2.0.0" \
   --description "CityGML 2.0 complete schema set with GML 3.1.1 dependencies" \
@@ -342,15 +342,15 @@ Test type resolution in the built package:
 [source,bash]
 ----
 # Find building types
-lutaml-xsd type find "bldg:BuildingType" --from pkg/citygml-2.0.lxr
+lutaml-xsd pkg type find "bldg:BuildingType" pkg/citygml-2.0.lxr
 
 # List all building module types
-lutaml-xsd type list \
-  --from pkg/citygml-2.0.lxr \
+lutaml-xsd pkg type list \
+  pkg/citygml-2.0.lxr \
   --namespace "http://www.opengis.net/citygml/building/2.0"
 
 # Get package statistics
-lutaml-xsd stats show pkg/citygml-2.0.lxr
+lutaml-xsd pkg stats pkg/citygml-2.0.lxr
 ----
 
 Output from `type find`:
@@ -530,7 +530,7 @@ end
 echo "Building CityGML Building package..."
 
 # Build the package
-lutaml-xsd pkg build config/citygml-building.yml \
+lutaml-xsd build from-config config/citygml-building.yml \
   --name "CityGML Building Module" \
   --version "2.0.0" \
   --description "CityGML 2.0 Building module with dependencies" \
@@ -546,12 +546,12 @@ sha256sum pkg/citygml-building.lxr > pkg/citygml-building.lxr.sha256
 # Display package info
 echo ""
 echo "Package information:"
-lutaml-xsd package info pkg/citygml-building.lxr
+lutaml-xsd pkg inspect pkg/citygml-building.lxr
 
 # Test type resolution
 echo ""
 echo "Testing type resolution:"
-lutaml-xsd type find "bldg:BuildingType" --from pkg/citygml-building.lxr
+lutaml-xsd pkg type find "bldg:BuildingType" pkg/citygml-building.lxr
 
 echo ""
 echo "Build complete!"
@@ -620,11 +620,11 @@ Create separate packages for different CityGML versions:
 [source,bash]
 ----
 # CityGML 2.0
-lutaml-xsd pkg build config/citygml-2.0.yml \
+lutaml-xsd build from-config config/citygml-2.0.yml \
   --output pkg/citygml-2.0.lxr
 
 # CityGML 3.0
-lutaml-xsd pkg build config/citygml-3.0.yml \
+lutaml-xsd build from-config config/citygml-3.0.yml \
   --output pkg/citygml-3.0.lxr
 ----
 ====

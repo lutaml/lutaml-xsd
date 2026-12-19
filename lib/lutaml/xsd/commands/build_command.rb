@@ -47,7 +47,7 @@ module Lutaml
                desc: "Resolution mode"
         option :serialization_format,
                type: :string,
-               default: "marshal",
+               default: "parse",
                enum: %w[marshal json yaml parse],
                desc: "Serialization format"
         option :name,
@@ -137,7 +137,7 @@ module Lutaml
         option :no_stats, type: :boolean, desc: "Skip statistics display"
         option :xsd_mode, type: :string, default: "include_all"
         option :resolution_mode, type: :string, default: "resolved"
-        option :serialization_format, type: :string, default: "marshal"
+        option :serialization_format, type: :string, default: "parse"
         option :name, type: :string
         option :version, type: :string
         option :description, type: :string
@@ -163,7 +163,7 @@ module Lutaml
         option :force, type: :boolean, aliases: "-f", desc: "Force rebuild"
         option :xsd_mode, type: :string, default: "include_all"
         option :resolution_mode, type: :string, default: "resolved"
-        option :serialization_format, type: :string, default: "marshal"
+        option :serialization_format, type: :string, default: "parse"
         option :name, type: :string
         option :version, type: :string
         option :description, type: :string

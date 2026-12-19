@@ -547,7 +547,7 @@ quickly create an LXR package from XSD files:
 echo "files:\n  - schema.xsd" > config.yaml
 
 # Build package
-lutaml-xsd pkg build config.yaml -o schemas.lxr
+lutaml-xsd build from-config config.yaml -o schemas.lxr
 
 # Generate documentation
 lutaml-xsd spa schemas.lxr --output docs.html

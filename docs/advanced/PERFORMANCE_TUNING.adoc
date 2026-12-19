@@ -168,7 +168,7 @@ Use `include_all` + `resolved` + `marshal` for maximum runtime performance:
 
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --xsd-mode include_all \
   --resolution-mode resolved \
   --serialization-format marshal \
@@ -195,7 +195,7 @@ Use `include_all` + `bare` + `parse` for rapid iteration:
 
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --xsd-mode include_all \
   --resolution-mode bare \
   --serialization-format parse \
@@ -222,7 +222,7 @@ Use `include_all` + `resolved` + `json` for maximum portability:
 
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --xsd-mode include_all \
   --resolution-mode resolved \
   --serialization-format json \

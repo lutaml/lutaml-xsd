@@ -30,7 +30,7 @@ puts
 puts "Step 1: Building LXR package from UnitsML schema"
 puts "-" * 80
 
-config = YAML.load_file(CONFIG_PATH)
+config = Lutaml::Xsd::SafeYaml.load_file(CONFIG_PATH)
 puts "Loaded configuration:"
 puts "  Files: #{config['files'].size}"
 puts "  Namespaces: #{config['namespace_mappings'].size}"

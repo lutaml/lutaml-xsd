@@ -163,14 +163,14 @@ This maps:
 
 === Step 3: Build the package
 
-Use the [`lutaml-xsd pkg build`](../../reference/CLI#package-build) command with your configuration file:
+Use the [`lutaml-xsd build from-config`](../../reference/CLI#package-build) command with your configuration file:
 
 .Building a package from configuration
 [example]
 ====
 [source,bash]
 ----
-lutaml-xsd pkg build config/my_schemas.yml \
+lutaml-xsd build from-config config/my_schemas.yml \
   --name "My Schema Collection" \
   --version "1.0.0" \
   --description "Complete schema set with dependencies" \
@@ -274,13 +274,13 @@ After building, validate the package structure and completeness:
 [source,bash]
 ----
 # Basic validation
-lutaml-xsd package validate pkg/my_schemas.lxr
+lutaml-xsd build validate pkg/my_schemas.lxr
 
 # Strict validation (fail on warnings)
-lutaml-xsd package validate pkg/my_schemas.lxr --strict
+lutaml-xsd build validate pkg/my_schemas.lxr --strict
 
 # JSON output for CI/CD
-lutaml-xsd package validate pkg/my_schemas.lxr --format json
+lutaml-xsd build validate pkg/my_schemas.lxr --format json
 ----
 
 Output:
@@ -301,7 +301,7 @@ Package: my_schemas.lxr
 
 == CLI build command reference
 
-The [`lutaml-xsd pkg build`](../../reference/CLI#package-build) command supports these options:
+The [`lutaml-xsd build from-config`](../../reference/CLI#package-build) command supports these options:
 
 `--output, -o PATH`::
 Output package path (default: `pkg/<name>.lxr`)
@@ -313,7 +313,7 @@ XSD bundling mode: `include_all` or `allow_external` (default: `include_all`)
 Resolution mode: `resolved` or `bare` (default: `resolved`)
 
 `--serialization-format FORMAT`::
-Serialization format: `marshal`, `json`, `yaml`, or `parse` (default: `marshal`)
+Serialization format: `parse`, `json`, `yaml`, or `marshal` (default: `parse`)
 
 `--name NAME`::
 Package name for metadata
@@ -342,7 +342,7 @@ View package metadata and statistics:
 [source,bash]
 ----
 # Display package metadata
-lutaml-xsd package info pkg/my_schemas.lxr
+lutaml-xsd pkg inspect pkg/my_schemas.lxr
 ----
 
 Output:
@@ -361,7 +361,7 @@ lutaml_xsd_version: 1.0.4
 created_by: lutaml-xsd CLI
 xsd_mode: include_all
 resolution_mode: resolved
-serialization_format: marshal
+serialization_format: parse
 files: 2
 namespace_mappings: 2
 schema_location_mappings: 2
@@ -378,13 +378,13 @@ Test type resolution in the package:
 [source,bash]
 ----
 # Find a specific type
-lutaml-xsd type find "ex:MyType" --from pkg/my_schemas.lxr
+lutaml-xsd pkg type find "ex:MyType" pkg/my_schemas.lxr
 
 # List all types
-lutaml-xsd type list --from pkg/my_schemas.lxr
+lutaml-xsd pkg type list pkg/my_schemas.lxr
 
 # List types by category
-lutaml-xsd type list --from pkg/my_schemas.lxr --category complex_type
+lutaml-xsd pkg type list pkg/my_schemas.lxr --category complex_type
 ----
 ====
 
@@ -424,7 +424,7 @@ Use semantic versioning for packages:
 ====
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --name "My Schemas" \
   --version "2.1.0" \
   --output my_schemas-2.1.0.lxr
@@ -564,7 +564,7 @@ namespace_mappings:
 #!/bin/bash
 
 # Build production package
-lutaml-xsd pkg build config/package.yml \
+lutaml-xsd build from-config config/package.yml \
   --name "Product Schema Package" \
   --version "1.0.0" \
   --description "Product schemas with all dependencies" \
@@ -579,10 +579,10 @@ lutaml-xsd pkg build config/package.yml \
 sha256sum pkg/product-schemas-1.0.0.lxr > pkg/product-schemas-1.0.0.lxr.sha256
 
 # Display package info
-lutaml-xsd package info pkg/product-schemas-1.0.0.lxr
+lutaml-xsd pkg inspect pkg/product-schemas-1.0.0.lxr
 
 # Test type resolution
-lutaml-xsd type find "prod:Product" --from pkg/product-schemas-1.0.0.lxr
+lutaml-xsd pkg type find "prod:Product" pkg/product-schemas-1.0.0.lxr
 
 echo "Package build complete!"
 ----

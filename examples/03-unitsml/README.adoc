@@ -201,13 +201,13 @@ Search for unit-related concepts:
 [source,bash]
 ----
 # Search for unit definitions
-lutaml-xsd search Unit unitsml.lxr
+lutaml-xsd pkg search Unit unitsml.lxr
 
 # Search for quantities
-lutaml-xsd search Quantity unitsml.lxr
+lutaml-xsd pkg search Quantity unitsml.lxr
 
 # Search for dimensions
-lutaml-xsd search Dimension unitsml.lxr
+lutaml-xsd pkg search Dimension unitsml.lxr
 ----
 
 == Next Steps

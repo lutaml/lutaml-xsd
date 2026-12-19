@@ -265,7 +265,7 @@ This example demonstrates working with GML 3.2.1 schemas.
 ====
 [source,bash]
 ----
-lutaml-xsd pkg build config/gml-3.2.1.yml \
+lutaml-xsd build from-config config/gml-3.2.1.yml \
   --name "GML 3.2.1 Schemas" \
   --version "3.2.1" \
   --description "OGC Geography Markup Language 3.2.1" \
@@ -313,17 +313,17 @@ Validating package...
 [source,bash]
 ----
 # Find core types
-lutaml-xsd type find "gml:AbstractFeatureType" --from pkg/gml-3.2.1.lxr
-lutaml-xsd type find "gml:CodeType" --from pkg/gml-3.2.1.lxr
-lutaml-xsd type find "gml:MeasureType" --from pkg/gml-3.2.1.lxr
+lutaml-xsd pkg type find "gml:AbstractFeatureType" pkg/gml-3.2.1.lxr
+lutaml-xsd pkg type find "gml:CodeType" pkg/gml-3.2.1.lxr
+lutaml-xsd pkg type find "gml:MeasureType" pkg/gml-3.2.1.lxr
 
 # List geometry types
-lutaml-xsd type list \
-  --from pkg/gml-3.2.1.lxr \
+lutaml-xsd pkg type list \
+  pkg/gml-3.2.1.lxr \
   --category complex_type | grep -i geometry
 
 # Get statistics
-lutaml-xsd stats show pkg/gml-3.2.1.lxr
+lutaml-xsd pkg stats pkg/gml-3.2.1.lxr
 ----
 
 Output:
@@ -552,11 +552,11 @@ Create separate packages for different GML versions:
 [source,bash]
 ----
 # GML 3.1.1 (for CityGML 2.0)
-lutaml-xsd pkg build config/gml-3.1.1.yml \
+lutaml-xsd build from-config config/gml-3.1.1.yml \
   --output pkg/gml-3.1.1.lxr
 
 # GML 3.2.1 (for CityGML 3.0, recent standards)
-lutaml-xsd pkg build config/gml-3.2.1.yml \
+lutaml-xsd build from-config config/gml-3.2.1.yml \
   --output pkg/gml-3.2.1.lxr
 ----
 ====

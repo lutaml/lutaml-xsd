@@ -11,7 +11,7 @@ Gem::Specification.new do |spec|
   spec.summary = "Library for XML Schema Definition (XSD) files"
   spec.description = "Parser and builder for XML Schema Definition (XSD) files."
 
-  spec.homepage = "https://github.com/lutaml/expressir"
+  spec.homepage = "https://github.com/lutaml/lutaml-xsd"
   spec.license = "BSD-2-Clause"
 
   spec.required_ruby_version = Gem::Requirement.new(">= 3.0.0")

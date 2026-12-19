@@ -14,108 +14,161 @@ nav_order: 2
 |===
 | Command | Purpose | Common Options
 
-| `lutaml-xsd pkg build`
-| Create LXR package
-| `--config`, `--output`, `--verbose`
+| `lutaml-xsd validate-schema`
+| Validate XSD schema documents
+| `--version`, `--format`, `--verbose`
 
-| `lutaml-xsd package stats`
-| Show package statistics
-| `--package`
+| `lutaml-xsd build from-config`
+| Create an LXR package from YAML config
+| `--output`, `--xsd-mode`, `--resolution-mode`, `--serialization-format`, `--validate`
 
-| `lutaml-xsd type find`
-| Find type definition
-| `--package`, `--name`, `--namespace`
+| `lutaml-xsd build init`
+| Interactive package initialization
+| `--search-paths`, `--output`, `--local`, `--no-fetch`, `--fetch-timeout`, `--resume`
 
-| `lutaml-xsd type info`
-| Show type details
-| `--package`, `--name`
+| `lutaml-xsd build validate`
+| Validate a package
+| `--strict`, `--format`
+
+| `lutaml-xsd pkg ls` / `pkg stats` / `pkg inspect`
+| Inspect package contents and metadata
+| `--format`, `--classify`
+
+| `lutaml-xsd pkg type find`
+| Find type definition(s)
+| `--batch`, `--batch-file`, `--format`
+
+| `lutaml-xsd xml validate`
+| Validate XML instances against a package
+| `--config`, `--format`, `--max-errors`, `--schematron`, `--schematron-phase`
+
+| `lutaml-xsd spa`
+| Generate SPA documentation
+| `--output`, `--mode`, `--config`, `--title`, `--diff`
+
+| `lutaml-xsd model`
+| Export LutaML model classes
+| `--output`, `--module-name`
+
+| `lutaml-xsd serve`
+| Live validation playground
+| `--port`, `--bind-address`, `--auth-token`, `--schematron`
 |===
 
-== Package commands
+== Validate schema documents
 
-=== Build package
 [source,bash]
 ----
-# Interactive builder
-lutaml-xsd pkg build
+# Validate a single schema (XSD 1.0 by default)
+lutaml-xsd validate-schema schema.xsd
 
-# With configuration file
-lutaml-xsd pkg build --config config.yml --output my-package.lxr
+# Validate for XSD 1.1 and show detected version
+lutaml-xsd validate-schema schema.xsd --version 1.1 --verbose
 
-# With verbose output
-lutaml-xsd pkg build --config config.yml --verbose
+# Validate many files or a glob with JSON output
+lutaml-xsd validate-schema "schemas/*.xsd" --format json
 ----
 
-=== Package statistics
+== Build packages
+
 [source,bash]
 ----
-# Show package info
-lutaml-xsd package stats --package my-package.lxr
+# Build a package from configuration
+lutaml-xsd build from-config config.yml \
+  --output pkg/my-schemas.lxr \
+  --name "My Schemas" \
+  --version "1.0.0" \
+  --validate
 
-# Example output:
-# Package: my-package.lxr
-# Schemas: 42
-# Types: 156
-# Elements: 89
+# Quick build + validate + stats
+lutaml-xsd build quick config.yml
+
+# Interactive builder (discovers dependencies and mappings)
+lutaml-xsd build init schema.xsd --search-paths "schemas/**" --output config.yml
+
+# Auto-build with smart caching
+lutaml-xsd build auto config.yml --force
 ----
 
-== Type commands
+Default build settings: `xsd_mode=include_all`, `resolution_mode=resolved`,
+`serialization_format=parse`. Use `--serialization-format json` or `yaml`
+for portable pre-serialized data; `marshal` is opt-in for trusted local
+packages only.
 
-=== Find type
+== Inspect and query packages
+
 [source,bash]
 ----
-# Find by name
-lutaml-xsd type find --package pkg.lxr --name "AddressType"
+# List schemas and display package statistics
+lutaml-xsd pkg ls pkg/my-schemas.lxr
+lutaml-xsd pkg stats pkg/my-schemas.lxr --format json
+lutaml-xsd pkg inspect pkg/my-schemas.lxr
+lutaml-xsd pkg entrypoints pkg/my-schemas.lxr --tree
 
-# Find in namespace
-lutaml-xsd type find --package pkg.lxr \
-  --namespace "http://example.com/ns" \
-  --name "AddressType"
-
-# Search pattern
-lutaml-xsd type find --package pkg.lxr --name "*Address*"
+# Validate package structure and spec compliance
+lutaml-xsd build validate pkg/my-schemas.lxr --strict
+lutaml-xsd pkg verify pkg/my-schemas.lxr --xsd-version 1.1
 ----
 
-=== Type information
+== Find and explore types
+
 [source,bash]
 ----
-# Show type details
-lutaml-xsd type info --package pkg.lxr --name "AddressType"
+# Find a type by QName (prefixed or Clark notation)
+lutaml-xsd pkg type find "gml:CodeType" pkg/gml.lxr
+lutaml-xsd pkg type find "{http://www.opengis.net/gml/3.2}CodeType" pkg/gml.lxr
 
-# Example output:
-# Type: AddressType
-# Namespace: http://example.com/ns
-# Schema: schemas/address.xsd
-# Base type: xs:complexType
-# Elements: street, city, postcode
+# List types, optionally filtered
+lutaml-xsd pkg type list pkg/gml.lxr --category complex_type --format json
+
+# Dependencies, dependents, and inheritance hierarchy
+lutaml-xsd pkg type dependencies "gml:PointType" pkg/gml.lxr --depth 3
+lutaml-xsd pkg type dependents "gml:AbstractGMLType" pkg/gml.lxr
+lutaml-xsd pkg type hierarchy "gml:PointType" pkg/gml.lxr
+
+# Namespaces and elements
+lutaml-xsd pkg namespace list pkg/gml.lxr --format json
+lutaml-xsd pkg element list pkg/gml.lxr --namespace "http://www.opengis.net/gml/3.2"
+lutaml-xsd pkg element usage "gml:pos" pkg/gml.lxr
+
+# Search names and documentation
+lutaml-xsd pkg search "unit" pkg/unitsml.lxr --limit 10
 ----
 
-== Common workflows
+== Validate XML instances
 
-=== Create and test package
 [source,bash]
 ----
-# 1. Build package
-lutaml-xsd pkg build --config config.yml --output my.lxr
+# Validate one file against a package
+lutaml-xsd xml validate instance.xml pkg/schemas.lxr
 
-# 2. Verify contents
-lutaml-xsd package stats --package my.lxr
+# Validate many files with JSON output and custom max errors
+lutaml-xsd xml validate "*.xml" pkg/schemas.lxr --format json --max-errors 5
 
-# 3. Test type lookup
-lutaml-xsd type find --package my.lxr --name "MyType"
+# Validate with an ISO Schematron ruleset and phase
+lutaml-xsd xml validate instance.xml pkg/schemas.lxr \
+  --schematron rules.sch --schematron-phase strict
+
+# Validate with a custom validation configuration
+lutaml-xsd xml validate instance.xml pkg/schemas.lxr --config validation.yml
 ----
 
-=== Debug package issues
+== Documentation and playground
+
 [source,bash]
 ----
-# Build with verbose output
-lutaml-xsd pkg build --config config.yml --verbose
+# Single-file SPA documentation
+lutaml-xsd spa pkg/my-schemas.lxr --output docs.html
 
-# Check package stats
-lutaml-xsd package stats --package my.lxr
+# CDN mode with separate assets and a schema diff against a previous version
+lutaml-xsd spa pkg/my-schemas.lxr --output docs.html --mode cdn \
+  --diff pkg/my-schemas-v1.lxr
 
-# Verify type resolution
-lutaml-xsd type find --package my.lxr --name "*"
+# LutaML model export
+lutaml-xsd model pkg/my-schemas.lxr --output models/ --module-name MyModels
+
+# Live validation playground (requires webrick in your bundle)
+lutaml-xsd serve pkg/my-schemas.lxr --port 4567 --auth-token secret
 ----
 
 == Configuration file quick reference
@@ -123,103 +176,29 @@ lutaml-xsd type find --package my.lxr --name "*"
 [source,yaml]
 ----
 # Minimal configuration
-root_schema: "./schema/main.xsd"
-output_path: "./my-package.lxr"
-xsd_mode: "bundled"
-resolution_mode: "local"
-serialization: "marshal"
+files:
+  - path/to/schema.xsd
 
 # With mappings
-root_schema: "./schema/main.xsd"
-output_path: "./my-package.lxr"
-xsd_mode: "bundled"
-resolution_mode: "local"
-serialization: "marshal"
+files:
+  - path/to/schema.xsd
 schema_location_mappings:
-  - pattern: "https://example.com/(.*)"
-    path: "./schemas/$1"
+  - from: !ruby/regexp '/^https?:\/\/example\.com\/(.*)$/'
+    to: './schemas/$1'
 namespace_mappings:
-  ex: "http://example.com/ns"
-build_type_index: true
+  - prefix: "ex"
+    uri: "http://example.com/ns"
 ----
 
-== Option reference
+== Global options
 
-=== Global options
-[cols="1,3",options="header"]
-|===
-| Option | Description
+`--verbose`:: Show detailed progress and debugging output (available on every
+command).
 
-| `--help`, `-h`
-| Show help message
+== Exit codes
 
-| `--version`, `-v`
-| Show version
-
-| `--verbose`
-| Enable verbose output
-|===
-
-=== Package build options
-[cols="1,3",options="header"]
-|===
-| Option | Description
-
-| `--config FILE`
-| Configuration file path
-
-| `--output FILE`
-| Output package path
-
-| `--verbose`
-| Show detailed progress
-|===
-
-=== Type find options
-[cols="1,3",options="header"]
-|===
-| Option | Description
-
-| `--package FILE`
-| LXR package path
-
-| `--name NAME`
-| Type name (supports wildcards)
-
-| `--namespace URI`
-| Namespace URI filter
-|===
-
-== Quick examples by use case
-
-=== CityGML package
-[source,bash]
-----
-lutaml-xsd pkg build \
-  --config citygml-config.yml \
-  --output citygml-3.0.lxr \
-  --verbose
-----
-
-=== ISO/TC 211 package
-[source,bash]
-----
-lutaml-xsd pkg build \
-  --config iso-tc211-config.yml \
-  --output iso-tc211.lxr
-----
-
-=== Find all types in package
-[source,bash]
-----
-lutaml-xsd type find --package my.lxr --name "*"
-----
-
-=== Search for specific pattern
-[source,bash]
-----
-lutaml-xsd type find --package my.lxr --name "*Address*"
-----
+Commands exit `0` on success and non-zero on validation failure, missing
+files, invalid arguments, or `--strict` warnings where supported.
 
 == See also
 

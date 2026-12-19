@@ -80,7 +80,7 @@ module Lutaml
                desc: "Resolution mode"
         option :serialization_format,
                type: :string,
-               default: "marshal",
+               default: "parse",
                enum: %w[marshal json yaml parse],
                desc: "Serialization format"
         option :name,
@@ -142,7 +142,7 @@ module Lutaml
         option :no_stats, type: :boolean, desc: "Skip statistics display"
         option :xsd_mode, type: :string, default: "include_all"
         option :resolution_mode, type: :string, default: "resolved"
-        option :serialization_format, type: :string, default: "marshal"
+        option :serialization_format, type: :string, default: "parse"
         option :name, type: :string
         option :version, type: :string
         option :description, type: :string
@@ -164,7 +164,7 @@ module Lutaml
         option :force, type: :boolean, aliases: "-f", desc: "Force rebuild"
         option :xsd_mode, type: :string, default: "include_all"
         option :resolution_mode, type: :string, default: "resolved"
-        option :serialization_format, type: :string, default: "marshal"
+        option :serialization_format, type: :string, default: "parse"
         option :name, type: :string
         option :version, type: :string
         option :description, type: :string
@@ -455,11 +455,11 @@ module Lutaml
             verbose_output "Creating package: #{output_path}"
             verbose_output "  XSD Mode: #{options[:xsd_mode] || build_config['xsd_mode'] || 'include_all'}"
             verbose_output "  Resolution Mode: #{options[:resolution_mode] || build_config['resolution_mode'] || 'resolved'}"
-            verbose_output "  Serialization Format: #{options[:serialization_format] || build_config['serialization_format'] || 'marshal'}"
+            verbose_output "  Serialization Format: #{options[:serialization_format] || build_config['serialization_format'] || 'parse'}"
 
             xsd_mode = (options[:xsd_mode] || build_config["xsd_mode"] || "include_all").to_sym
             resolution_mode = (options[:resolution_mode] || build_config["resolution_mode"] || "resolved").to_sym
-            serialization_format = (options[:serialization_format] || build_config["serialization_format"] || "marshal").to_sym
+            serialization_format = (options[:serialization_format] || build_config["serialization_format"] || "parse").to_sym
 
             package = repository.to_package(
               output_path,
