@@ -120,7 +120,7 @@ bash examples/04-metaschema/cli/run.sh
 
 **From configuration file:**
 ```bash
-lutaml-xsd pkg build config.yml -o output.lxr
+lutaml-xsd build from-config config.yml -o output.lxr
 ```
 
 **Ruby API:**
@@ -139,7 +139,7 @@ repository.to_package("output.lxr",
 
 **CLI:**
 ```bash
-lutaml-xsd search TypeName package.lxr --limit 10
+lutaml-xsd pkg search TypeName package.lxr --limit 10
 ```
 
 **Ruby API:**
@@ -152,7 +152,7 @@ results = searcher.search("TypeName", in_field: "name", limit: 10)
 
 **CLI:**
 ```bash
-lutaml-xsd type prefix:TypeName package.lxr
+lutaml-xsd pkg type prefix:TypeName package.lxr
 ```
 
 **Ruby API:**

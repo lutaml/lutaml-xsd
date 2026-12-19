@@ -174,6 +174,30 @@ module Lutaml
         Commands::ServeCommand.new(package_path, options).run
       end
 
+      desc "validate-schema SCHEMA_FILES...",
+           "Validate XSD schema documents before parsing"
+      long_desc <<~DESC
+        Validate one or more XSD schema documents for XML well-formedness,
+        schema root/namespace correctness, and XSD version compatibility.
+
+        Examples:
+          lutaml-xsd validate-schema schema.xsd
+          lutaml-xsd validate-schema schemas/*.xsd
+          lutaml-xsd validate-schema schema.xsd --version 1.1 --format json
+      DESC
+      option :version,
+             type: :string,
+             default: "1.0",
+             desc: "XSD version to validate against (1.0 or 1.1)"
+      option :format,
+             type: :string,
+             default: "text",
+             enum: %w[text json yaml],
+             desc: "Output format (text, json, yaml)"
+      def validate_schema(*files)
+        Commands::ValidateSchemaCommand.new(files, options).run
+      end
+
       desc "version", "Display lutaml-xsd version"
       def version
         puts "lutaml-xsd version #{Lutaml::Xsd::VERSION}"

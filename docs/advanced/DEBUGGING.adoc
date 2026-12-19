@@ -34,7 +34,7 @@ The `--verbose` flag enables detailed output for all CLI commands:
 ====
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --output schemas.lxr \
   --verbose
 ----
@@ -547,7 +547,7 @@ inspect_type_index(repo, namespace_filter: 'http://www.opengis.net/gml')
 [source,bash]
 ----
 # Use CLI to inspect package
-lutaml-xsd package info schemas.lxr --verbose
+lutaml-xsd pkg inspect schemas.lxr --verbose
 ----
 
 Output:

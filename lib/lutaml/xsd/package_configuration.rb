@@ -98,7 +98,7 @@ serialization_format: :parse)
         new(
           xsd_mode: data[:xsd_mode] || data["xsd_mode"],
           resolution_mode: data[:resolution_mode] || data["resolution_mode"],
-          serialization_format: data[:serialization_format] || data["serialization_format"] || :marshal,
+          serialization_format: data[:serialization_format] || data["serialization_format"] || :parse,
         )
       end
 

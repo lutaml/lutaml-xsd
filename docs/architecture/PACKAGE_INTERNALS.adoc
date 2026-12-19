@@ -269,15 +269,21 @@ Ruby's native binary serialization format.
 * Not human-readable
 * Not cross-language compatible
 
-**Use case:** Ruby-only applications where performance is critical
+**Use case:** trusted Ruby-only applications where load speed is critical;
+`parse` is the default and is safe for packages crossing a trust boundary.
+
+**Security:** `PackageBuilder` disables `Marshal.load` on untrusted package
+data. If a package built with `marshal` is loaded without a trusted boundary,
+its XSD sources are parsed instead of evaluating Marshal payloads.
 
 [source,ruby]
 ----
-# Serialization (during package creation)
+# Serialization during package creation (trusted, opt-in)
 data = Marshal.dump(schema)
 
-# Deserialization (during package loading)
-schema = Marshal.load(data)
+# Deserialization: never Marshal.load untrusted package data;
+# PackageBuilder rejects Marshal for untrusted packages and falls back to
+# parsing the bundled XSD sources.
 ----
 
 === JSON format (.json)

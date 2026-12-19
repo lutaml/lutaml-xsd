@@ -193,8 +193,7 @@ JSON output for CI/CD:
   "results": [
     {
       "file": "valid_schema.xsd",
-      "valid": true,
-      "detected_version": "1.0"
+      "valid": true
     },
     {
       "file": "invalid_schema.xsd",
@@ -216,7 +215,6 @@ summary:
 results:
 - file: valid_schema.xsd
   valid: true
-  detected_version: '1.0'
 - file: invalid_schema.xsd
   valid: false
   error: "Not a valid XSD schema: root element must be 'schema', found 'root'"
@@ -240,24 +238,26 @@ The validator provides clear error messages with context:
 ====
 [source,bash]
 ----
-# Missing XML Schema namespace
+# Wrong or missing XML Schema namespace
 $ lutaml-xsd validate-schema bad-schema.xsd
 
 ✗ bad-schema.xsd
-  Error: Schema element must be in the XML Schema namespace
-  (http://www.w3.org/2001/XMLSchema)
+  Error: Not a valid XSD schema: 'schema' element has invalid namespace
+  'http://example.com/wrong' (expected http://www.w3.org/2001/XMLSchema)
 
 # Using XSD 1.1 features with 1.0 validator
 $ lutaml-xsd validate-schema schema-with-assert.xsd --version 1.0
 
 ✗ schema-with-assert.xsd
-  Error: XSD 1.1 features detected (xs:assert) but validating as XSD 1.0
+  Error: Schema uses XSD 1.1 features but validator is set to version 1.0.
+  Features found: xs:assert. Use SchemaValidator.new(version: '1.1') to
+  validate XSD 1.1 schemas.
 
 # Malformed XML
 $ lutaml-xsd validate-schema malformed.xsd
 
 ✗ malformed.xsd
-  Error: Invalid XML syntax: Missing closing tag
+  Error: Invalid XML syntax: ...
 ----
 ====
 
@@ -302,6 +302,36 @@ jobs:
           fi
 ----
 ====
+
+== Validation engine adapters
+
+Instance validation uses the adapter selected by Moxml (`leptris` when
+installed, `nokogiri`, or the pure-Ruby `rexml`). The Ruby rule pipeline is
+authoritative; native `Moxml::XSD` findings are layered through
+`Lutaml::Xsd::Validation::EngineContext` and arbitrated against Ruby verdicts
+(`code: "engine_validation"`):
+
+* **leptris** — ships the native XSD engine; preferred adapter and the one
+  bundled in the development Gemfile. Multi-document schema sets compile as
+  one schema set.
+* **nokogiri** — fallback adapter with tier-1 `Moxml::XSD` support; engine
+  capabilities such as set compilation and builtin lexical tables vary and
+  `EngineContext` falls back to per-schema compiles or Ruby checks when a
+  capability is unavailable.
+* **rexml** — pure-Ruby adapter with no XSD validator; engine validation is
+  inert and the Ruby rule pipeline alone decides.
+
+Engine findings are additive and can never make a Ruby-invalid document
+valid. Schemas skipped by the occurrence-product guard or failing native
+compilation remain Ruby-decided. XSD 1.1 assertions evaluate through the Ruby
+`AssertionEvaluator` when the engine provides no result and fail closed with
+`assertion_evaluation_unavailable` for unsupported expressions. Disable the
+engine phase with `validation.features.engine_validation: false`.
+
+Optional dependencies: `webrick` is required only for `lutaml-xsd serve` and
+is deliberately not a gemspec runtime dependency; `leptris` is an optional
+adapter gem (without it Moxml selects another available adapter). Both are
+consumer Gemfile choices.
 
 == See also
 

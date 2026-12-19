@@ -31,7 +31,7 @@ puts
 puts "Step 1: Building LXR package from NIST Metaschema definition"
 puts "-" * 80
 
-config = YAML.load_file(CONFIG_PATH)
+config = Lutaml::Xsd::SafeYaml.load_file(CONFIG_PATH)
 puts "Loaded configuration:"
 puts "  Entry point: #{config['files'].size} file(s)"
 puts "  Schema location mappings: #{config['schema_location_mappings']&.size || 0}"

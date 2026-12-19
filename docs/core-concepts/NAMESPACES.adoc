@@ -641,7 +641,7 @@ namespace_mappings:
 # Load from configuration
 require 'yaml'
 
-config = YAML.load_file('config/namespaces.yml')
+config = YAML.safe_load(File.read('config/namespaces.yml'), aliases: true)
 config['namespace_mappings'].each do |mapping|
   repo.add_namespace_mapping(
     prefix: mapping['prefix'],

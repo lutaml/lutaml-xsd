@@ -115,11 +115,11 @@ bash examples/01-simple/cli/run.sh
 
 This demonstrates the same operations using CLI commands:
 
-. `lutaml-xsd pkg build` - Build package
+. `lutaml-xsd build from-config` - Build package
 . `lutaml-xsd pkg stats` - Show statistics
-. `lutaml-xsd search` - Search for types
-. `lutaml-xsd type` - Resolve type references
-. `lutaml-xsd namespace list` - List namespaces
+. `lutaml-xsd pkg search` - Search for types
+. `lutaml-xsd pkg type` - Resolve type references
+. `lutaml-xsd pkg namespace list` - List namespaces
 
 == Expected Output
 

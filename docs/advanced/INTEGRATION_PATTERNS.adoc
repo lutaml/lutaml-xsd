@@ -784,7 +784,7 @@ jobs:
 
     - name: Build schema package
       run: |
-        lutaml-xsd pkg build config/schemas.yml \
+        lutaml-xsd build from-config config/schemas.yml \
           --name "Application Schemas" \
           --version "${{ github.sha }}" \
           --output pkg/schemas.lxr \
@@ -792,11 +792,11 @@ jobs:
 
     - name: Validate package
       run: |
-        lutaml-xsd package validate pkg/schemas.lxr --strict
+        lutaml-xsd build validate pkg/schemas.lxr --strict
 
     - name: Display statistics
       run: |
-        lutaml-xsd stats show --from pkg/schemas.lxr
+        lutaml-xsd pkg stats pkg/schemas.lxr
 
     - name: Upload package artifact
       uses: actions/upload-artifact@v3

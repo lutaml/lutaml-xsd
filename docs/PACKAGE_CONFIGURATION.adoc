@@ -64,10 +64,10 @@ Build with:
 [source,bash]
 ----
 # Uses output_package from config
-lutaml-xsd pkg build config.yaml
+lutaml-xsd build from-config config.yaml
 
 # Override with -o flag
-lutaml-xsd pkg build config.yaml -o custom-name.lxr
+lutaml-xsd build from-config config.yaml -o custom-name.lxr
 ----
 ====
 
@@ -218,7 +218,7 @@ Disadvantages::
 .Building a package with include_all mode
 [source,bash]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --xsd-mode include_all \
   --output offline_schemas.lxr
 ----
@@ -264,7 +264,7 @@ Disadvantages::
 .Building a package with allow_external mode
 [source,bash]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --xsd-mode allow_external \
   --output dev_schemas.lxr
 ----
@@ -314,7 +314,7 @@ Disadvantages::
 .Building a package with resolved mode
 [source,bash]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --resolution-mode resolved \
   --output production.lxr
 ----
@@ -360,7 +360,7 @@ Disadvantages::
 .Building a package with bare mode
 [source,bash]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --resolution-mode bare \
   --output development.lxr
 ----
@@ -403,7 +403,8 @@ Controls how schemas are serialized (only relevant for [`resolved`](docs/PACKAGE
 
 === `marshal` format
 
-Recommended for Ruby-only production applications.
+Opt-in for trusted Ruby-only packages (the default format is `parse`).
+Marshal deserialization is disabled on untrusted loads.
 
 ==== Characteristics
 
@@ -442,7 +443,7 @@ Disadvantages::
 .Building a package with marshal format
 [source,bash]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --serialization-format marshal \
   --output ruby_app.lxr
 ----
@@ -488,7 +489,7 @@ Disadvantages::
 .Building a package with json format
 [source,bash]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --serialization-format json \
   --output cross_platform.lxr
 ----
@@ -534,7 +535,7 @@ Disadvantages::
 .Building a package with yaml format
 [source,bash]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --serialization-format yaml \
   --output debug.lxr
 ----
@@ -580,7 +581,7 @@ Disadvantages::
 .Building a package with parse format
 [source,bash]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --serialization-format parse \
   --output minimal.lxr
 ----
@@ -593,7 +594,7 @@ For maximum performance in production:
 
 [source,bash]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --xsd-mode include_all \
   --resolution-mode resolved \
   --serialization-format marshal \
@@ -612,7 +613,7 @@ For distributing to multiple platforms/languages:
 
 [source,bash]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --xsd-mode include_all \
   --resolution-mode resolved \
   --serialization-format json \
@@ -631,7 +632,7 @@ For active schema development:
 
 [source,bash]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --xsd-mode allow_external \
   --resolution-mode bare \
   --output development.lxr
@@ -649,7 +650,7 @@ For manual inspection and debugging:
 
 [source,bash]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --xsd-mode include_all \
   --resolution-mode resolved \
   --serialization-format yaml \
@@ -668,7 +669,7 @@ For smallest possible offline package:
 
 [source,bash]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --xsd-mode include_all \
   --resolution-mode bare \
   --serialization-format parse \

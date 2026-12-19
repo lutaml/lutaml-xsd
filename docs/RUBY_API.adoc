@@ -1266,7 +1266,7 @@ Where,
 `output_path`:: Path to output LXR file (String) (required)
 `xsd_mode`:: `:include_all` or `:allow_external` (Symbol, default: `:include_all`) (optional)
 `resolution_mode`:: `:bare` or `:resolved` (Symbol, default: `:resolved`) (optional)
-`serialization_format`:: `:marshal`, `:json`, `:yaml`, or `:parse` (Symbol, default: `:marshal`) (optional)
+`serialization_format`:: `:parse`, `:json`, `:yaml`, or `:marshal` (Symbol, default: `:parse`) (optional). `marshal` is opt-in for trusted local packages only; untrusted loads disable `Marshal.load` and parse the bundled XSD sources instead.
 `metadata`:: Additional metadata to include (Hash) (optional)
 
 Returns a [`SchemaRepositoryPackage`](lib/lutaml/xsd/schema_repository_package.rb) object.

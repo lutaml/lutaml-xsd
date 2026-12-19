@@ -301,7 +301,7 @@ class EnvironmentAwareRepository
   end
 
   def self.load_config(env)
-    base_config = YAML.load_file('config/schemas.yml')
+    base_config = YAML.safe_load(File.read('config/schemas.yml'), aliases: true)
     env_mappings = load_environment_mappings(env)
 
     # Merge environment-specific mappings
@@ -575,7 +575,7 @@ def test_mapping(from, to, test_cases)
 end
 
 # Load mappings from config
-config = YAML.load_file('config/schemas.yml')
+config = YAML.safe_load(File.read('config/schemas.yml'), aliases: true)
 mappings = config['schema_location_mappings'] || []
 
 # Define test cases

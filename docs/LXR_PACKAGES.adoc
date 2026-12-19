@@ -104,7 +104,7 @@ Share complete schema sets with collaborators or users:
 [source,bash]
 ----
 # Create a CityGML package
-lutaml-xsd pkg build citygml.yaml -o citygml-2.0.lxr
+lutaml-xsd build from-config citygml.yaml -o citygml-2.0.lxr
 
 # Distribute the single .lxr file
 # Recipients can immediately use it without setup
@@ -157,10 +157,10 @@ Query types and relationships for documentation generation:
 [source,bash]
 ----
 # List all types
-lutaml-xsd type list --from schemas.lxr --format yaml > types.yaml
+lutaml-xsd pkg type list schemas.lxr --format yaml > types.yaml
 
 # Find specific types
-lutaml-xsd type find "gml:CodeType" --from schemas.lxr
+lutaml-xsd pkg type find "gml:CodeType" schemas.lxr
 ----
 ====
 
@@ -191,12 +191,12 @@ Work without network access to remote schemas:
 [source,bash]
 ----
 # Build package with all dependencies bundled
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --xsd-mode include_all \
   --output offline_schemas.lxr
 
 # Use offline
-lutaml-xsd type find "uro:BuildingType" --from offline_schemas.lxr
+lutaml-xsd pkg type find "uro:BuildingType" offline_schemas.lxr
 ----
 ====
 
@@ -284,33 +284,32 @@ Controls whether schemas are pre-serialized:
 
 Controls how schemas are serialized (only relevant for `resolved` mode):
 
-`marshal` (recommended for Ruby)::
-  * Ruby's native serialization format
-  * Fastest serialization and deserialization
-  * Binary format, not human-readable
-  * Ruby version dependent
-  * Best for Ruby-only applications
+`parse` (default)::
+  * No serialization; the package stores XSD sources and parses on load
+  * Smallest package size
+  * Always fresh parsing
+  * Slowest loading
+  * Safe for untrusted packages
 
 `json`::
   * JSON serialization format
   * Cross-platform and cross-language compatible
   * Human-readable text format
   * Slower than marshal
-  * Good for interoperability
+  * Good for interoperability; safe for untrusted packages
 
 `yaml`::
   * YAML serialization format
   * Most human-readable
   * Excellent for debugging
-  * Slowest format
-  * Best for development and inspection
+  * Slowest serialized format
+  * Safe for untrusted packages
 
-`parse`::
-  * No serialization, always parse XSD files
-  * Smallest package size
-  * Always fresh parsing
-  * Slowest loading
-  * Best when schemas change frequently
+`marshal`::
+  * Ruby's native serialization format; fastest load for trusted local packages
+  * Binary format, not human-readable, Ruby version dependent
+  * **Not safe for untrusted packages**: Marshal deserialization is disabled
+    on untrusted loads (the bundled XSD sources are parsed instead)
 
 == Creating LXR packages
 
@@ -375,7 +374,7 @@ Build the package:
 
 [source,bash]
 ----
-lutaml-xsd pkg build config/urban_function_repository.yaml \
+lutaml-xsd build from-config config/urban_function_repository.yaml \
   --name "Urban Function Schema Repository" \
   --version "3.2" \
   --description "i-UR Urban Function schema with dependencies" \
@@ -413,7 +412,7 @@ Validating package...
 
 For quick package creation with a simple configuration, create a minimal YAML file:
 
-NOTE: The `pkg build` command requires a YAML configuration file as input. Direct XSD file input is not supported.
+NOTE: The `build from-config` command requires a YAML configuration file as input. Direct XSD file input is not supported.
 
 .Building a package with minimal YAML configuration
 [example]
@@ -429,11 +428,11 @@ Then build the package:
 
 [source,bash]
 ----
-# Build with defaults (include_all, resolved, marshal)
-lutaml-xsd pkg build minimal_config.yaml
+# Build with defaults (include_all, resolved, parse)
+lutaml-xsd build from-config minimal_config.yaml
 
 # Build with custom options
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --name "Urban Function Schema" \
   --version "3.2" \
   --description "i-UR Urban Function schema collection" \
@@ -444,12 +443,12 @@ lutaml-xsd pkg build config.yaml \
   --validate
 
 # Build with JSON format for cross-platform use
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --serialization-format json \
   --output schema.lxr
 
 # Build bare package (parse on load)
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --resolution-mode bare \
   --output schema_bare.lxr
 ----
@@ -457,7 +456,7 @@ lutaml-xsd pkg build config.yaml \
 
 === CLI build options
 
-The `lutaml-xsd pkg build` command supports these options:
+The `lutaml-xsd build from-config` command supports these options:
 
 `--output, -o PATH`::
   Output package path (default: `pkg/<name>.lxr`)
@@ -469,8 +468,8 @@ The `lutaml-xsd pkg build` command supports these options:
   Resolution mode: `resolved` or `bare` (default: `resolved`)
 
 `--serialization-format FORMAT`::
-  Serialization format: `marshal`, `json`, `yaml`, or `parse` (default:
-  `marshal`)
+  Serialization format: `parse`, `json`, `yaml`, or `marshal` (default:
+  `parse`)
 
 `--name NAME`::
   Package name for metadata
@@ -540,19 +539,19 @@ The CLI provides convenient commands for working with packages:
 [source,bash]
 ----
 # Display package metadata
-lutaml-xsd package info pkg/urban_function.lxr
+lutaml-xsd pkg inspect pkg/urban_function.lxr
 
 # Validate package structure
-lutaml-xsd package validate pkg/urban_function.lxr
+lutaml-xsd build validate pkg/urban_function.lxr
 
 # Validate with strict mode (fail on warnings)
-lutaml-xsd package validate pkg/urban_function.lxr --strict
+lutaml-xsd build validate pkg/urban_function.lxr --strict
 
 # Get validation results in JSON
-lutaml-xsd package validate pkg/urban_function.lxr --format json
+lutaml-xsd build validate pkg/urban_function.lxr --format json
 ----
 
-Output from `package info`:
+Output from `pkg inspect`:
 
 ----
 Package: urban_function.lxr
@@ -568,7 +567,7 @@ lutaml_xsd_version: 1.0.4
 created_by: lutaml-xsd CLI
 xsd_mode: include_all
 resolution_mode: resolved
-serialization_format: marshal
+serialization_format: parse
 files: 1
 namespace_mappings: 4
 schema_location_mappings: 2
@@ -583,24 +582,24 @@ schema_location_mappings: 2
 [source,bash]
 ----
 # Find a specific type
-lutaml-xsd type find "gml:CodeType" --from pkg/urban_function.lxr
+lutaml-xsd pkg type find "gml:CodeType" pkg/urban_function.lxr
 
 # Find with JSON output
-lutaml-xsd type find "gml:CodeType" \
-  --from pkg/urban_function.lxr \
+lutaml-xsd pkg type find "gml:CodeType" \
+  pkg/urban_function.lxr \
   --format json
 
 # List all types
-lutaml-xsd type list --from pkg/urban_function.lxr
+lutaml-xsd pkg type list pkg/urban_function.lxr
 
 # List types in specific namespace
-lutaml-xsd type list \
-  --from pkg/urban_function.lxr \
+lutaml-xsd pkg type list \
+  pkg/urban_function.lxr \
   --namespace "http://www.opengis.net/gml/3.2"
 
 # List types by category
-lutaml-xsd type list \
-  --from pkg/urban_function.lxr \
+lutaml-xsd pkg type list \
+  pkg/urban_function.lxr \
   --category complex_type
 ----
 
@@ -639,10 +638,10 @@ Simple Content:
 [source,bash]
 ----
 # Display repository statistics
-lutaml-xsd stats show pkg/urban_function.lxr
+lutaml-xsd pkg stats pkg/urban_function.lxr
 
 # Get statistics in YAML format
-lutaml-xsd stats show pkg/urban_function.lxr --format yaml
+lutaml-xsd pkg stats pkg/urban_function.lxr --format yaml
 ----
 
 Output:
@@ -806,10 +805,10 @@ Use `bare` when:
 
 Use `marshal` when:
 
-* Building Ruby-only applications
-* Performance is critical
-* Package size and speed are both important
-* Ruby version is consistent
+* Building packages for trusted Ruby-only environments
+* Pre-serialized load speed is critical
+* You accept the Ruby-version dependency and are not crossing a trust
+  boundary (untrusted loads ignore Marshal data and parse XSD sources)
 
 Use `json` when:
 
@@ -830,7 +829,7 @@ Use `parse` when:
 * Schemas change very frequently
 * Smallest possible package size needed
 * Always want fresh parsing
-* No serialization overhead acceptable
+* The package crosses a trust boundary (default)
 
 === Package versioning
 
@@ -839,7 +838,7 @@ Include version information in metadata:
 .Versioning packages
 [example]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --name "CityGML Schemas" \
   --version "2.0.0" \
   --description "CityGML 2.0 complete schema set" \
@@ -866,7 +865,7 @@ Use semantic versioning:
 .Smallest packages
 [example]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --xsd-mode allow_external \
   --resolution-mode bare \
   --serialization-format parse
@@ -875,7 +874,7 @@ lutaml-xsd pkg build config.yaml \
 .Fastest loading
 [example]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --xsd-mode include_all \
   --resolution-mode resolved \
   --serialization-format marshal
@@ -884,7 +883,7 @@ lutaml-xsd pkg build config.yaml \
 .Maximum portability
 [example]
 ----
-lutaml-xsd pkg build config.yaml \
+lutaml-xsd build from-config config.yaml \
   --xsd-mode include_all \
   --resolution-mode resolved \
   --serialization-format json

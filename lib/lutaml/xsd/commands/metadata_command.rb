@@ -169,7 +169,7 @@ module Lutaml
             # Preserve package configuration from original package
             xsd_mode = (validation.metadata["xsd_mode"] || :include_all).to_sym
             resolution_mode = (validation.metadata["resolution_mode"] || :resolved).to_sym
-            serialization_format = (validation.metadata["serialization_format"] || :marshal).to_sym
+            serialization_format = (validation.metadata["serialization_format"] || :parse).to_sym
 
             # Create new package with updated metadata
             repo.to_package(

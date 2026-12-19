@@ -239,5 +239,5 @@ puts
 puts "Next steps:"
 puts "  - Check #{output_file} for detailed results"
 puts "  - Try examples/validation/validate_with_suggestions.rb for error suggestions"
-puts "  - Explore the CLI: lutaml-xsd validate --help"
+puts "  - Explore the CLI: lutaml-xsd xml validate --help"
 puts "=" * 80

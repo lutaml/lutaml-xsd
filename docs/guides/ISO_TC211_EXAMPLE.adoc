@@ -352,7 +352,7 @@ namespace_mappings:
 ====
 [source,bash]
 ----
-lutaml-xsd pkg build config/iso-dq.yml \
+lutaml-xsd build from-config config/iso-dq.yml \
   --name "ISO 19157 Data Quality Schemas" \
   --version "1.2.0" \
   --description "ISO 19157 Data Quality standards with dependencies" \
@@ -547,15 +547,15 @@ Create separate packages for different ISO standards:
 [source,bash]
 ----
 # ISO 19115 (Metadata)
-lutaml-xsd pkg build config/iso-19115.yml \
+lutaml-xsd build from-config config/iso-19115.yml \
   --output pkg/iso-19115.lxr
 
 # ISO 19157 (Data Quality)
-lutaml-xsd pkg build config/iso-19157.yml \
+lutaml-xsd build from-config config/iso-19157.yml \
   --output pkg/iso-19157.lxr
 
 # ISO 19110 (Feature Cataloguing)
-lutaml-xsd pkg build config/iso-19110.yml \
+lutaml-xsd build from-config config/iso-19110.yml \
   --output pkg/iso-19110.lxr
 ----
 ====

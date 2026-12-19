@@ -69,6 +69,12 @@ module Lutaml
     autoload :ModelExporter, "lutaml/xsd/model_exporter"
     autoload :SafeYaml, "lutaml/xsd/safe_yaml"
     autoload :SafeZip, "lutaml/xsd/safe_zip"
+    autoload :SchemaValidator, "lutaml/xsd/schema_validator"
+
+    module Commands
+      autoload :ValidateSchemaCommand,
+               "lutaml/xsd/commands/validate_schema_command"
+    end
   end
 end
 
@@ -86,6 +92,8 @@ module Lutaml
     # @return [Lutaml::Xml::Schema::Xsd::Schema]
     def self.parse(xsd, **kwargs)
       Xml::Schema::Xsd.parse(XmlEncoding.decode(xsd), **kwargs)
+    rescue Xml::Schema::Xsd::SchemaValidationError => e
+      raise SchemaValidationError, e.message
     end
   end
 end

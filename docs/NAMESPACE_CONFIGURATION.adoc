@@ -218,7 +218,7 @@ Load and apply mappings:
 require 'yaml'
 require 'lutaml/xsd'
 
-config = YAML.load_file('config/schema_config.yaml')
+config = Lutaml::Xsd::SafeYaml.load_file('config/schema_config.yaml')
 repo = Lutaml::Xsd::SchemaRepository.new
 
 config['namespace_mappings'].each do |mapping|

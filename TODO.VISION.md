@@ -1,6 +1,6 @@
 # TODO.VISION — lutaml-xsd: purpose audit and the SOTA thesis
 
-Last audited: 2026-10-20.
+Last audited: 2026-12-19.
 
 ## The purpose (audit answer)
 
@@ -121,3 +121,26 @@ design cycle), TODO.docs-spa.md (frontend dev loop), TODO.interop.md
   include tree (170/13/203/237/44; sections 7/1/1 — `sections` restored
   via bsi's override). The last release gate is closed; remaining items
   in the pillar files are design/owner decisions.
+
+## Status 2026-12-19 — 1.2.150 and SOTA-2027 hardening
+
+- Release 1.2.150 shipped; conformance corpus at 53/53 pipeline checks
+  (100%) and the official W3C suite at 26248/26271 (99.91%) for XSD 1.1 and
+  24960/24987 (99.89%) for XSD 1.0, with only contested/metadata readings
+  remaining.
+- SOTA-2027 issue set #369–#378: Ruby >= 3.0 syntax/metadata restored;
+  XSD 1.1 assertions evaluate in Ruby (fail closed on unsupported
+  expressions) when the native engine is unavailable; untrusted LXR/XML
+  loading hardened (zip-slip, Marshal, safe YAML, entity-expansion caps);
+  serve/SPA network, XSS, and offline-asset hardening; repository-scoped
+  thread-safe schema caches; compiled engine reuse and refreshed benchmarks;
+  SOM/XSOM parity (substitution groups, redefined groups, deterministic
+  ordering, DOT/mermaid export); ISO Schematron phase/abstract/include/
+  diagnostics/template support; docs/gemspec/CLI drift corrected and
+  engine-adapter contract documented; coverage, CI matrix, frontend/axe/
+  ledger gates, fuzz seeds, dependency audit, and release checklist added.
+- Validation engine contract: Moxml selects the adapter (leptris preferred,
+  nokogiri fallback, rexml pure Ruby); `Moxml::XSD` findings from
+  `EngineContext` are additive and arbitrated against the Ruby rule engine,
+  which remains authoritative. Adapters without an XSD engine (rexml) leave
+  the engine phase inert.

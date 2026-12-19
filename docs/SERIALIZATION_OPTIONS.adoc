@@ -24,10 +24,10 @@ affects package creation time, package size, loading speed, and portability.
 
 The four available formats are:
 
-* **Marshal** - Ruby's native binary serialization (fastest, Ruby-only)
+* **Parse** - No serialization, parse XSD files on load (smallest, slowest; the default)
 * **JSON** - Cross-platform JSON format (portable, human-readable)
 * **YAML** - Human-friendly YAML format (portable, debugging)
-* **Parse** - No serialization, parse XSD files on load (smallest, slowest)
+* **Marshal** - Ruby's native binary serialization (fastest, Ruby-only; opt-in, trusted local packages only)
 
 == Available serialization formats
 
@@ -74,6 +74,11 @@ The Marshal format uses Ruby's built-in binary serialization to store parsed
 schema objects. This provides the fastest loading time and good space
 efficiency, but packages can only be loaded by Ruby applications.
 
+IMPORTANT: The default serialization format is `parse`. Marshal is an opt-in
+format for trusted local packages: `PackageBuilder` rejects `Marshal.load`
+for untrusted package data, and loading a Marshal package without a trusted
+boundary reparses the bundled XSD sources instead.
+
 === Characteristics
 
 * **Performance**: Fastest deserialization
@@ -100,11 +105,11 @@ Use Marshal format when:
 ====
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --output myschemas.lxr \
   --serialization-format marshal  # <1>
 ----
-<1> Explicitly specify Marshal format (also the default)
+<1> Explicitly specify Marshal format (the default is `parse`)
 
 Via Ruby API:
 
@@ -209,7 +214,7 @@ Use JSON format when:
 ====
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --output myschemas.lxr \
   --serialization-format json  # <1>
 ----
@@ -357,7 +362,7 @@ Use YAML format when:
 ====
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --output myschemas.lxr \
   --serialization-format yaml  # <1>
 ----
@@ -495,7 +500,7 @@ Use Parse format when:
 ====
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --output myschemas.lxr \
   --serialization-format parse  # <1>
 ----
@@ -694,14 +699,15 @@ Start here:
 │  ├─ Yes → YAML or Parse
 │  └─ No → Continue
 │
-└─ General production use → Marshal
+└─ General production use → Parse (or JSON for faster loading)
 ----
 ====
 
 === Use case recommendations
 
 **Production Ruby application**::
-Use **Marshal** format for fastest loading and good size.
+Use **Parse** (the default) unless load speed is critical; use **Marshal**
+for trusted local packages when fastest loading is required.
 
 **Multi-language system**::
 Use **JSON** format for portability with good performance.
@@ -716,7 +722,8 @@ Use **Parse** format for smallest package size.
 Use **YAML** or **Parse** format for human-readable schema data.
 
 **High-traffic web application**::
-Use **Marshal** format for minimum latency on repeated loads.
+Use **Marshal** for trusted local packages when minimum latency on repeated
+loads matters, or **JSON** where portability is also needed.
 
 **Schema distribution**::
 Use **JSON** or **Parse** format for maximum compatibility.
@@ -800,23 +807,23 @@ When migrating existing packages to a new format:
 [source,bash]
 ----
 # 1. Validate current packages
-lutaml-xsd package validate old_package.lxr
+lutaml-xsd build validate old_package.lxr
 
 # 2. Convert to new format
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --output new_package.lxr \
   --serialization-format json
 
 # 3. Validate new package
-lutaml-xsd package validate new_package.lxr
+lutaml-xsd build validate new_package.lxr
 
 # 4. Test functionality
-lutaml-xsd type find "gml:AbstractFeatureType" \
-  --from new_package.lxr
+lutaml-xsd pkg type find "gml:AbstractFeatureType" \
+  new_package.lxr
 
 # 5. Compare statistics
-lutaml-xsd stats --from old_package.lxr
-lutaml-xsd stats --from new_package.lxr
+lutaml-xsd pkg stats old_package.lxr
+lutaml-xsd pkg stats new_package.lxr
 ----
 ====
 

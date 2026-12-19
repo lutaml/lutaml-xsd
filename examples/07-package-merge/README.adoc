@@ -62,7 +62,7 @@ This means the base package's mappings for CityGML/GML resolution are automatica
 cd examples/07-package-merge
 
 # Build base CityGML package
-../../exe/lutaml-xsd pkg build base_config.yaml
+../../exe/lutaml-xsd build from-config base_config.yaml
 
 # Verify it contains all CityGML and GML schemas
 ../../exe/lutaml-xsd pkg ls citygml-schemas.lxr
@@ -75,7 +75,7 @@ Expected result: Package with 57 schemas (CityGML, GML, ISO)
 [source,bash]
 ----
 # Build complete i-UR package referencing base
-../../exe/lutaml-xsd pkg build compose_config.yaml
+../../exe/lutaml-xsd build from-config compose_config.yaml
 
 # Verify it contains base + i-UR schemas
 ../../exe/lutaml-xsd pkg ls iur-schemas.lxr
@@ -130,13 +130,13 @@ This enables the PLATEAU workflow:
 [source,bash]
 ----
 # Once: Build base package from standards
-lutaml-xsd pkg build base_config.yaml
+lutaml-xsd build from-config base_config.yaml
 
 # Iterative: Generate XSD from UML
 lutaml-klin xsd --lur plateau.lur --output schemas/
 
 # Iterative: Compose base + generated
-lutaml-xsd pkg build compose_config.yaml
+lutaml-xsd build from-config compose_config.yaml
 
 # Generate documentation showing all schemas
 lutaml-xsd spa iur-schemas.lxr --output docs.html

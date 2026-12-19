@@ -120,7 +120,7 @@ schema_location_mappings:
 +
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml --verbose
+lutaml-xsd build from-config config.yml --verbose
 ----
 
 == Type resolution failures
@@ -178,7 +178,7 @@ result = repo.find_type('gml:CodeType')
 +
 [source,bash]
 ----
-lutaml-xsd stats show --from schemas.lxr --verbose
+lutaml-xsd pkg stats schemas.lxr --verbose
 ----
 
 === Problem: "Namespace prefix not registered"
@@ -260,7 +260,7 @@ The package file is corrupted or wasn't created properly.
 rm schemas.lxr
 
 # Rebuild with validation
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --output schemas.lxr \
   --validate
 ----
@@ -276,7 +276,7 @@ unzip -t schemas.lxr
 +
 [source,bash]
 ----
-lutaml-xsd package info schemas.lxr
+lutaml-xsd pkg inspect schemas.lxr
 ----
 
 4. If package is corrupted, verify disk space and permissions:
@@ -308,7 +308,7 @@ The package was created with a different version of lutaml-xsd.
 +
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml --output schemas.lxr
+lutaml-xsd build from-config config.yml --output schemas.lxr
 ----
 
 3. For production, pin lutaml-xsd version in Gemfile:
@@ -425,7 +425,7 @@ Package configuration isn't optimized for fast loading.
 +
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --resolution-mode resolved \
   --serialization-format marshal \
   --output fast.lxr
@@ -436,10 +436,10 @@ lutaml-xsd pkg build config.yml \
 [source,bash]
 ----
 # Slow (bare mode)
-lutaml-xsd pkg build config.yml --resolution-mode bare
+lutaml-xsd build from-config config.yml --resolution-mode bare
 
 # Fast (resolved mode)
-lutaml-xsd pkg build config.yml --resolution-mode resolved
+lutaml-xsd build from-config config.yml --resolution-mode resolved
 ----
 
 3. Check package size and consider partitioning large schema sets:
@@ -498,7 +498,7 @@ result = repo.find_type('gml:CodeType')  # ~0.001ms
 +
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml --resolution-mode resolved
+lutaml-xsd build from-config config.yml --resolution-mode resolved
 ----
 
 3. Benchmark to identify bottlenecks:
@@ -538,7 +538,7 @@ Large schema sets require more memory than available.
 +
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --resolution-mode bare \
   --output schemas.lxr
 ----
@@ -572,7 +572,7 @@ export RUBY_GC_HEAP_FREE_SLOTS=1000000
 +
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --serialization-format parse \
   --output schemas.lxr
 ----
@@ -669,7 +669,7 @@ bundle exec lutaml-xsd --version
 
 [source,bash]
 ----
-$ lutaml-xsd pkg build --invalid-option
+$ lutaml-xsd build from-config --invalid-option
 Error: Unknown switches '--invalid-option'
 ----
 
@@ -693,17 +693,17 @@ lutaml-xsd help package build
 [source,bash]
 ----
 # Correct:
-lutaml-xsd pkg build config.yml --output schemas.lxr
+lutaml-xsd build from-config config.yml --output schemas.lxr
 
 # Incorrect:
-lutaml-xsd pkg build config.yml -output schemas.lxr
+lutaml-xsd build from-config config.yml -output schemas.lxr
 ----
 
 3. Quote arguments with spaces:
 +
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml \
+lutaml-xsd build from-config config.yml \
   --name "My Schema Package" \
   --description "Complete schema set"
 ----
@@ -729,7 +729,7 @@ YAML syntax error in configuration file.
 +
 [source,bash]
 ----
-ruby -ryaml -e "YAML.load_file('config/schemas.yml')"
+ruby -ryaml -e "YAML.safe_load(File.read('config/schemas.yml'), aliases: true)"
 ----
 
 2. Common YAML mistakes to avoid:
@@ -868,7 +868,7 @@ If your issue isn't covered here:
 +
 [source,bash]
 ----
-lutaml-xsd pkg build config.yml --verbose
+lutaml-xsd build from-config config.yml --verbose
 ----
 
 2. **Check the debugging guide**: link:../advanced/DEBUGGING[Debugging] has advanced troubleshooting techniques.

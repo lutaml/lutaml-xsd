@@ -1028,7 +1028,7 @@ module Lutaml
             lxr_path,
             xsd_mode: :include_all,
             resolution_mode: :resolved,
-            serialization_format: :marshal,
+            serialization_format: :parse,
           )
 
           repo
