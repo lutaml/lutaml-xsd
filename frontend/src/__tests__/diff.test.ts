@@ -24,7 +24,7 @@ afterAll(async () => {
 
 describe('diff view over a generated v1→v2 SPA', () => {
   it('groups changes by category with the summary chips', async () => {
-    const browser = await puppeteer.launch({ headless: true })
+    const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] })
     try {
       const page = await browser.newPage()
       await page.goto(`${baseUrl}/#/diff`, { waitUntil: 'domcontentloaded', timeout: 60000 })
@@ -47,7 +47,7 @@ describe('diff view over a generated v1→v2 SPA', () => {
   })
 
   it('renders modifications and click-through routes to detail', async () => {
-    const browser = await puppeteer.launch({ headless: true })
+    const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] })
     try {
       const page = await browser.newPage()
       await page.goto(`${baseUrl}/#/diff`, { waitUntil: 'domcontentloaded', timeout: 60000 })

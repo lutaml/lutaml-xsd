@@ -24,7 +24,7 @@ afterAll(async () => {
 
 describe('graphs view over the generated metaschema SPA', () => {
   it('renders usage rows ranked by reference count and routes to type detail', async () => {
-    const browser = await puppeteer.launch({ headless: true })
+    const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] })
     try {
       const page = await browser.newPage()
       await page.goto(`${baseUrl}/#/graphs`, { waitUntil: 'domcontentloaded', timeout: 60000 })
@@ -63,7 +63,7 @@ describe('graphs view over the generated metaschema SPA', () => {
   })
 
   it('renders derivation chains', async () => {
-    const browser = await puppeteer.launch({ headless: true })
+    const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] })
     try {
       const page = await browser.newPage()
       await page.goto(`${baseUrl}/#/graphs`, { waitUntil: 'domcontentloaded', timeout: 60000 })
@@ -86,7 +86,7 @@ describe('graphs view over the generated metaschema SPA', () => {
   })
 
   it('renders the schema dependency graph from build-time JSON', async () => {
-    const browser = await puppeteer.launch({ headless: true })
+    const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] })
     try {
       const page = await browser.newPage()
       await page.goto(`${baseUrl}/#/graphs`, { waitUntil: 'domcontentloaded', timeout: 60000 })
@@ -118,7 +118,7 @@ describe('graphs view over the generated metaschema SPA', () => {
   })
 
   it('renders the coverage summary wired to the coverage analyzer', async () => {
-    const browser = await puppeteer.launch({ headless: true })
+    const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] })
     try {
       const page = await browser.newPage()
       await page.goto(`${baseUrl}/#/graphs`, { waitUntil: 'domcontentloaded', timeout: 60000 })
