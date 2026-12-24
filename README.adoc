@@ -23,7 +23,7 @@ XSD schema operations).
 The `lutaml-xsd` gem provides a Ruby library for working with XSD schemas,
 allowing users to parse XSD files into Ruby objects, manipulate schema
 structures, and serialize them back to XML. It is built on top of the
-`lutaml-model` serialization framework, which provides a flexible and extensible
+`lutaml` serialization framework, which provides a flexible and extensible
 way to define data models.
 
 This library is particularly useful for developers working with XML-based
@@ -105,7 +105,7 @@ allowing you to shape and structure your data into useful forms.
 * <<serialization,XML serialization>> with round-trip compatibility
 * <<liquid-methods,Liquid template methods>> for schema introspection and
   documentation
-* Integration with the `lutaml-model` serialization framework
+* Integration with the `lutaml` serialization framework
 * Support for complex types, simple types, elements, attributes, and groups
 * Pattern-based schema location mapping with regular expressions
 * Remote schema handling — parse-time HTTP(S) resolution overridable with schema location mappings, plus interactive fetch with local cache in `build init` (see link:docs/URL_FETCHING.adoc[URL fetching])
@@ -470,7 +470,7 @@ serve the package to use it.
 
 [NOTE]
 ====
-Guaranteed feature set requires `lutaml-model >= 0.8.123` (the gemspec
+Guaranteed feature set requires `lutaml >= 0.8.123` (the gemspec
 floor). Keyref resolution and complexType/extension `xs:anyAttribute`
 checking depend on model mappings introduced there.
 ====

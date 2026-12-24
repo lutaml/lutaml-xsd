@@ -26,7 +26,7 @@ The `lutaml-xsd` architecture provides:
 * **Repository management** - Namespace-aware type resolution across multiple schemas with packaging capabilities
 * **Clear architectural boundaries** - Well-defined scope focusing solely on XSD operations
 
-The architecture is built on the `lutaml-model` serialization framework, providing a flexible and extensible foundation for data modeling and transformation.
+The architecture is built on the `lutaml` serialization framework, providing a flexible and extensible foundation for data modeling and transformation.
 
 == Core responsibility
 
@@ -431,7 +431,7 @@ Each XSD construct has a corresponding Ruby class in [`lib/lutaml/xsd/`](lib/lut
 | Schema redefinitions
 |===
 
-All classes inherit from [`Lutaml::Xsd::Base`](lib/lutaml/xsd/base.rb) and are defined using the `lutaml-model` framework for serialization.
+All classes inherit from [`Lutaml::Xsd::Base`](lib/lutaml/xsd/base.rb) and are defined using the `lutaml` framework for serialization.
 
 === Schema Resolution (Glob)
 
@@ -664,7 +664,7 @@ The library is open for extension but closed for modification:
 
 The architecture depends on abstractions rather than concrete implementations:
 
-* **lutaml-model framework** - Abstract serialization interface
+* **lutaml framework** - Abstract serialization interface
 * **Moxml adapter** - Abstract XML parsing
 * **Schema location mappings** - Abstract resolution strategy
 
@@ -714,7 +714,7 @@ This enables:
         │ Uses for serialization
         ▼
 ┌─────────────────────────────────────────────────────────┐
-│  lutaml-model (gem)                                     │
+│  lutaml (gem)                                     │
 │  - Serialization framework                              │
 │  - XML/JSON/YAML support                                │
 │  - Model definition DSL                                 │
@@ -723,7 +723,7 @@ This enables:
 
 **Upstream dependencies:**
 
-* **lutaml-model** (~> 0.7) - Serialization framework
+* **lutaml** (~> 0.7) - Serialization framework
 * **moxml** - XML parsing adapter
 
 **Downstream consumers:**

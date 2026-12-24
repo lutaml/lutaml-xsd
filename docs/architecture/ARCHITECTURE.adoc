@@ -84,7 +84,7 @@ The system consists of several interconnected components:
 │  ┌─────────────────────────────────────────────┐               │
 │  │           Parsing Layer                     │               │
 │  ├─────────────────────────────────────────────┤               │
-│  │ • XML Parser (lutaml-model)                 │               │
+│  │ • XML Parser (lutaml)                 │               │
 │  │ • Schema Object Builder                     │               │
 │  │ • Import/Include Processor                  │               │
 │  │ • URL Fetcher (remote schemas)              │               │
@@ -128,7 +128,7 @@ The system consists of several interconnected components:
 │  │        Serialization Layer                  │               │
 │  ├─────────────────────────────────────────────┤               │
 │  │ • XML (to_xml methods)                      │               │
-│  │ • YAML/JSON (lutaml-model)                  │               │
+│  │ • YAML/JSON (lutaml)                  │               │
 │  │ • Marshal (binary)                          │               │
 │  │ • Liquid Methods (templating)               │               │
 │  └─────────────────────────────────────────────┘               │
@@ -425,9 +425,9 @@ When a schema contains `<xs:import>` or `<xs:include>`:
 
 == Integration points
 
-=== lutaml-model integration
+=== lutaml integration
 
-Lutaml-xsd is built on the [`lutaml-model`](https://github.com/lutaml/lutaml-model) serialization framework:
+Lutaml-xsd is built on the [`lutaml`](https://github.com/lutaml/lutaml) serialization framework:
 
 * **Base class**: All XSD classes inherit from `Lutaml::Model::Serializable`
 * **XML mapping**: Declarative XML element/attribute mappings

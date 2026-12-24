@@ -128,7 +128,7 @@ bundle exec rubocop
 lutaml-xsd has the following dependencies:
 
 Required dependencies::
-* `lutaml-model` (~> 0.7) - Serialization framework
+* `lutaml` (~> 0.7) - Serialization framework
 * `rubyzip` (~> 3.2) - ZIP file handling for LXR packages
 
 Development dependencies::
