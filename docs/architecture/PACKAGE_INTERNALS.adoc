@@ -288,7 +288,7 @@ data = Marshal.dump(schema)
 
 === JSON format (.json)
 
-JSON serialization using lutaml-model's built-in support.
+JSON serialization using lutaml's built-in support.
 
 **Advantages:**
 
@@ -316,7 +316,7 @@ schema = Lutaml::Xsd::Schema.from_json(data)
 
 === YAML format (.yaml)
 
-YAML serialization using lutaml-model's built-in support.
+YAML serialization using lutaml's built-in support.
 
 **Advantages:**
 

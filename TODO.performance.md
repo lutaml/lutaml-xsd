@@ -37,7 +37,7 @@ caller-owned `engine_context:` and no longer releases supplied contexts;
       matching/mismatching child sequences (engine_context_spec + the
       formerly gated content-model rule specs).
 - [ ] Adopt moxml `Plan`/`StructPlan` materialization for the hot
-      parse path if lutaml-model exposes seams for it (profile first)
+      parse path if lutaml exposes seams for it (profile first)
 - [ ] Engine error payload richness: once line/column/path are stable
       across adapters, surface them in CLI output and the SPA findings UI
       — PARTIAL: CLI JSON already carries code/message/severity/

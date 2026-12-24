@@ -16,7 +16,7 @@ lutaml-xsd model schemas.lxr --output models/
 
 ## Target representation
 
-The export target is **Ruby source** using `lutaml-model`
+The export target is **Ruby source** using `lutaml`
 (`Lutaml::Model::Serializable`). One file is emitted per target namespace,
 with an outer module (`GeneratedModels` by default, `--module-name` to
 change it) and a nested module derived from the namespace URI.

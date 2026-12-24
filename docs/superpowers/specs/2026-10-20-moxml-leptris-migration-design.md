@@ -15,7 +15,7 @@ and most of `spa/schema_serializer.rb` use `Moxml::Context`. Remaining gaps:
   `require "nokogiri"`.
 - The bundle does not include the leptris adapter, so Moxml's default
   adapter selection falls back to Nokogiri everywhere — including inside
-  lutaml-model 0.8.x, which is itself built on Moxml.
+  lutaml 0.8.x, which is itself built on Moxml.
 - moxml 0.5.147 (pinned via lutaml-xsd#104) ships `Moxml::XSD`: an
   adapter-agnostic XSD validation facade over engines that implement one
   (leptris, nokogiri — "tier-1"). lutaml-xsd maintains a substantial

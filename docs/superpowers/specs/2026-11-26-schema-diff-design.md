@@ -72,7 +72,7 @@ rendered by the SPA as a human sentence.
     changeset = diff.diff
     changeset.changes   # Array<Change>
     changeset.summary   # { added: n, removed: n, ... }
-    changeset.to_json   # lutaml-model serialization
+    changeset.to_json   # lutaml serialization
 
 - Inputs are RESOLVED repositories (the loading path fixed in the
   analyzer round); the engine is read-only over the SOM — zero impact

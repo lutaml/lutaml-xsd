@@ -48,6 +48,6 @@ release-gated or need owner confirmation.
 - [x] moxml#410 follow-through: fixed in moxml PR #411, released as
       moxml 0.5.149; lutaml-xsd locks 0.5.149 and the engine content-seam
       specs now run live (verified 2026-10-21)
-- [ ] lutaml-model `Schema.reset_processed_schemas` global mutable state —
-      DEFERRED: file on lutaml-model only if the owner agrees it is worth
+- [ ] lutaml `Schema.reset_processed_schemas` global mutable state —
+      DEFERRED: file on lutaml only if the owner agrees it is worth
       a public API change (per-parse context option)

@@ -72,7 +72,7 @@ All items here are tracked in issue #289 (the comprehension package).
       schema-diff rounds):
       docs/superpowers/specs/2026-11-26-schema-diff-design.md (identity
       key, taxonomy, rename heuristic), Lutaml::Xsd::SchemaDiff with
-      the ChangeSet/Change/Modification models (lutaml-model
+      the ChangeSet/Change/Modification models (lutaml
       serialization), and the golden-contract spec over the versioned
       fixture corpus; `lutaml-xsd spa --diff OLD.lxr` embeds the
       ChangeSet and the SPA renders the grouped change list with

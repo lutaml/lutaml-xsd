@@ -25,8 +25,8 @@ leptris 1.9.380.2 (moxml#433 closed).
 History: 2026-10-20 baseline 20/25 (80.0%) with pipeline == engine
 (empty `RuleRegistry`, mismatched rule signatures); 2026-10-21 wiring
 baseline 34/39 (87.2%); gap rules 37/39 (94.9%); anyAttribute 40/42
-(95.2%); keyref activation via lutaml-model 0.8.121 → 41/42 (97.6%);
-lutaml-model 0.8.123 (complexType/extension anyAttribute mappings) +
+(95.2%); keyref activation via lutaml 0.8.121 → 41/42 (97.6%);
+lutaml 0.8.123 (complexType/extension anyAttribute mappings) +
 leptris 1.9.380.2 → 42/42 (100.0%); xs:group expansion in the content
 and occurrence walks grew the corpus to 45 checks → 45/45 (100.0%);
 abstract-element usage checking → 47/47 (100.0%); wildcard-alternative
@@ -82,13 +82,13 @@ Remaining engine-mode gaps (tracked, moxml/leptris-side):
 - [x] Identity constraints: `key`, `keyref`, `unique` —
       `IdentityConstraintsRule` (selector/field XPath evaluation,
       duplicate detection, keyref resolution); dangling-keyref detection
-      active since lutaml-model 0.8.121 (lutaml-model#990)
+      active since lutaml 0.8.121 (lutaml#990)
 - [x] Wildcards: `any` namespace constraints (##any/##other/##local/
       ##targetNamespace/lists) + `processContents` strict declaration
       checking in the content-model walk; `anyAttribute` honors namespace
       constraints and strict checking on every shape — attributeGroup and
       restriction always, complexType-level and extension shapes since
-      lutaml-model 0.8.123 maps them (lutaml-model#995); the capability
+      lutaml 0.8.123 maps them (lutaml#995); the capability
       probe keeps older models on pre-wildcard behavior
 - [x] `xsi:nil` (nillable + empty-content checks) and `xsi:type`
       resolution (unknown-type rejection; content walk follows the
@@ -132,7 +132,7 @@ regex-semantics, redefine-refresh, gmonth-refresh, digit-vintage,
 stgh-refresh, group-ref, attribute-group-redefine,
 notation-length and ref-namespace rounds; moxml
 0.6.2 (gemspec floor `~> 0.6.0` per the owner — the 0.6 line drops
-the Opal surface), lutaml-model
+the Opal surface), lutaml
 0.8.157 (gemspec floor `~> 0.8.156` per the owner; the lockfile is
 no longer committed — measurements resolve fresh), engine leptris
 1.9.402.0. The 1.9.402/0.6.2/0.8.157 ride costs 8 net: engine
@@ -256,7 +256,7 @@ corners.
 | Default-supplied content on an empty list-typed element (stZ072) | 1 | leptris-rs#35 (sub 4) |
 | Fixed+empty ROOT-content legs (stE050, stE055) — survivors of the #25/#35 wave | 2 | leptris-rs#45 |
 | Substitution member bound to a same-name local of another type (elemZ020) — survivor of #29 | 1 | leptris-rs#46 |
-| Parsed schemas discard xmlns prefix maps — qualified QName resolution impossible (particlesQ032 class) | 1+ | lutaml-model#1131 |
+| Parsed schemas discard xmlns prefix maps — qualified QName resolution impossible (particlesQ032 class) | 1+ | lutaml#1131 |
 | Fixed + empty ATTRIBUTE values still rejected — the #25 attribute leg (addB104, attO006) | 2 | leptris-rs#36 |
 | Content model enforced on NILLED elements (QFE1700g2, particlesIa002) | 2 | leptris-rs#26 |
 | dateTime enumeration rejects timezone-equal forms (dateTime_enumeration005a/b) | 2 | leptris-rs#27 |
@@ -264,7 +264,7 @@ corners.
 | xsi:type override / substitution-member type binding false rejects (elemZ002, elemZ020) | 2 | leptris-rs#29 |
 | Built-in lexical tables (char-reference shapes reZ003v/004v/005v/006v/006i, reK88; \D vintage reT51) | 7 | leptris/leptris#1936 (+ case-list comment) |
 | Facade strict re-check on composed schemas — attributes (attgD class 11, attJ018), composed type binding (schF1/G2/P2), substitution straggler (addB114) — REMAINING after the #510 closure | 15 | moxml#522 (+#510 closed) |
-| Unresolvable include/import/redefine schemaLocation raises at parse instead of warning (anyURI_a001/a002, schD7, schG8) | 4 | lutaml-model#1087 |
+| Unresolvable include/import/redefine schemaLocation raises at parse instead of warning (anyURI_a001/a002, schD7, schG8) | 4 | lutaml#1087 |
 | Automaton size cap surfaces as an instance error instead of engine-inert silence | 0 — FIXED in leptris 1.9.398 | moxml#514 (follow-up to #473) |
 | Redefine self-extension drops the extension content model | 0 — FIXED in leptris 1.9.396 | leptris#1926 (closed) |
 | Ruby-side under-detections and false rejects (Regex dialect 18 — reJ/reS/reDH disputed families excluded; DataTypes corners duration028-030/dateTime013/gMonthDay006/dtZ86723; IC idK/idZ singletons; SimpleType stZ; Wildcards wildZ013; Group/Particles stragglers; Schema schT/D10/F2/errC007; Q032 chameleon import; particlesA013/A002/Ie004/Ig003/Ob012/015/Z001; mgO006/034; attF001/attJ002/003/attLa005; isDefault079) | ~55 | OURS — the remaining Ruby work queue |
@@ -274,7 +274,7 @@ Engine-attribution census (2026-11-03): of the 123 current failures, 50 carry en
 Suite history (same-stack where known): 71.8% baseline → 83.5%
 (pre-NFA) → 83.6% (NFA + guard, 1.2.41) → 84.3% (#180) → 86.0%
 (#181+#182) → 87.1% (#183–#186) → 92.8% (lockfile refresh:
-moxml 0.5.170 + lutaml-model 0.8.147) → 93.9% (escape + hint rounds)
+moxml 0.5.170 + lutaml 0.8.147) → 93.9% (escape + hint rounds)
 → 94.3% (#200/#201 pattern alternatives and IC crash) → 94.4%
 (#203 engine schema-set + fixed-content/root rounds) → 94.5%
 (engine refresh leptris 1.9.394.0; IC value-space round PR #205,
@@ -347,7 +347,7 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
   Errata10 (2), ModelGroups (2), Notations (1). Production
   xsi:schemaLocation hint-following SHIPPED (PR #196, instance_base:)
 - REDEFINE REFRESH ROUND (2026-10-31): lockfile moxml 0.5.177 →
-  0.5.178, lutaml-model 0.8.148 → 0.8.149, leptris 1.9.394.0 →
+  0.5.178, lutaml 0.8.148 → 0.8.149, leptris 1.9.394.0 →
   1.9.397.0 — the train carried OUR filings: leptris 1.9.395 fixes
   the ctE019 chameleon-include attribute re-check (moxml#510
   straggler), 1.9.396 fixes the xs:redefine dropped bodies
@@ -357,7 +357,7 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
   error — particlesA/Jb unchanged), moxml#510 stragglers (addB116
   substitution admission).
 - GMONTH REFRESH ROUND (2026-10-31): lockfile leptris 1.9.397.0 →
-  1.9.398.0, lutaml-model 0.8.149 → 0.8.151 (yeptris 0.6.52 ride;
+  1.9.398.0, lutaml 0.8.149 → 0.8.151 (yeptris 0.6.52 ride;
   moxml STAYS 0.5.178 — the 0.6.0 line is breaking (Opal removal) and
   the gemspec floor `~> 0.5.147` excludes it; a floor bump is an
   OWNER DECISION and has no semantic gain for us). The train carried
@@ -368,7 +368,7 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
   (bugzilla 6901 — see caveats) and particlesA013.i (cap-inert
   exposed a Particles under-detection). Suite 4540/4696 (96.7%).
 - DIGIT-VINTAGE ROUND (2026-11-01): lockfile leptris 1.9.398.0 →
-  1.9.399.0, lutaml-model 0.8.151 → 0.8.154 (perf) — the train
+  1.9.399.0, lutaml 0.8.151 → 0.8.154 (perf) — the train
   carried the \\d leg of leptris#1936 (the Unicode-3.1 legacy Nd set
   joins the engine's digit class; the complement inherits it) —
   reS38/reS17 flip, matching our own legacy-Nd translation from PR
@@ -399,7 +399,7 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
   (choice-of-group capacity depth).
 - ATTRIBUTE-GROUP-REDEFINE ROUND (2026-11-02, PR #218): +8 net
   (AttributeGroup 17→11, Schema 14→12, Attribute 10→9; suite
-  4557→4565 = 97.2%). lutaml-model does NOT chase xs:redefine
+  4557→4565 = 97.2%). lutaml does NOT chase xs:redefine
   targets — the original document was never parsed, so the
   redefined group's self-ref hook had nothing to hook to and
   expansions truncated at the cycle guard. The resolver now chases
@@ -434,7 +434,7 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
   declaration in the content-model OWNER schema's target namespace
   (threaded through the match chain), then the child's, then the
   unique-name fallback; parsed particles carry no prefix map
-  (lutaml-model discards xmlns), so the owner namespace is the
+  (lutaml discards xmlns), so the owner namespace is the
   strongest signal available. The engine — fed documents one at a
   time — admits the substitute, so a targeted scan on the engine-accept
   path reports the foreign child (scan_cross_namespace_refs). NIL
@@ -444,7 +444,7 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
   and fixed in-round). Zero regressions on the drifted stack.
 - STACK DRIFT (2026-11-02, same day): the lockfile is no longer
   committed (owner chore) — measurements resolve fresh and rode
-  moxml 0.6.1→0.6.2, leptris 1.9.401.0→1.9.402.0, lutaml-model
+  moxml 0.6.1→0.6.2, leptris 1.9.401.0→1.9.402.0, lutaml
   0.8.155→0.8.157 at once. TWO fixes rode in (RegexTest_234,
   stE063); the fixed+EMPTY engine regression cost 9 (leptris-rs#25)
   and reU6 flipped to we-accept (regex class, untriaged). Suite
@@ -458,7 +458,7 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
   declared in an IMPORTED document (the extension-body shape)
   resolved to nothing (groupB009/010); nested resolved schemas are
   now searched depth-guarded. (b) The NFA wiring missed the
-  lutaml-model container classes: a group whose declaration is xs:all
+  lutaml container classes: a group whose declaration is xs:all
   compiled ORDERED (groupO004), and with_occurrence gave min=0
   particles one phantom extra copy (min=0/max=1 compiled capacity 2 —
   masked for bare elements by the occurrence rule, visible wherever
@@ -514,8 +514,8 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
   (hint-composition with same-local-name ct-A across namespaces —
   per-namespace type binding), full type-redefine body semantics
   (the body as effective type with the self-base hook — a
-  lutaml-model Redefine model shape study). Remaining Schema 9:
-  schA1/Q1/D10/F2 (ours), schD7/G8 (lutaml-model#1087),
+  lutaml Redefine model shape study). Remaining Schema 9:
+  schA1/Q1/D10/F2 (ours), schD7/G8 (lutaml#1087),
   schF1/G2/G7/P2 (moxml#510 composed bindings).
 - TYPE-BINDING ROUND (2026-11-03): +3 (Schema 9→8 — schQ1/schF2
   flip; Particles 12→8 cumulatively with the collision round; suite
@@ -579,7 +579,7 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
 - SCH R2 STACK OVERFLOW FIXED (2026-11-12, round shipped): the
   SystemStackError on Schema_w3c/schR2/schR2.i (expected invalid;
   masked as pass by the crash-as-invalid convention) is OURS, not
-  lutaml-model's — the infinite recursion cycles between the
+  lutaml's — the infinite recursion cycles between the
   §4.2.2 redefined group body and the redefine TARGET (two DISTINCT
   objects reachable by the same group name b-g2), so an OBJECT-keyed
   guard misses it; the cut is NAME-keyed and PATH-scoped in both
@@ -732,7 +732,7 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
   method's signature carries it — a mechanical gsub crosses
   scope boundaries silently, and the crash-as-invalid
   convention turns the NameError into wholesale false verdicts.
-- MODEL-175 RIDE (2026-11-13): lutaml-model 0.8.167→0.8.175
+- MODEL-175 RIDE (2026-11-13): lutaml 0.8.167→0.8.175
   (eight upstream releases; the gemspec floor already admits
   them) — CONFORMANCE-NEUTRAL, verified by a full 94-batch
   re-measure: 4664/4696 identical per-set to the 1.2.115
@@ -881,7 +881,7 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
   `sum(a) > 0` violation produces the assertion finding; the
   valid instance passes clean — the same probe that documented
   the acceptance gap twice). The stack rides moxml 0.6.16 +
-  leptris 1.9.442.0 + lutaml-model 0.8.178. LEDGER: 1.0 = 4669/
+  leptris 1.9.442.0 + lutaml 0.8.178. LEDGER: 1.0 = 4669/
   4696 identical to 1.2.120 (zero regressions); 1.1 = 4672/4696
   with ALL 24 failures in the contested set (reJ/reS/reT/reU
   vintages, gMonth_pattern, elemZ016, reDH7a — no
@@ -1032,7 +1032,7 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
   must follow the NFA's child→particle assignment — matcher
   surgery), addB188 (the ComplexType-capability audit).
 
-  0.6.3 + lutaml-model 0.8.166 train carried fixes (the FULL #45
+  0.6.3 + lutaml 0.8.166 train carried fixes (the FULL #45
 - LAX-OBIGATION ROUND (2026-11-08, parent-context round D): +5
   DataTypes (duration028/029/030, dateTime013, gMonthDay006; suite
   4631->4636 = 98.72%, pending measure confirm). THE LAX WILDCARD
@@ -1261,7 +1261,7 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
   IC singletons (idK012, idZ010/011/012/015) have DIFFERENT roots
   (cross-namespace keyrefs, IDREF defaults) — next rounds. NOTE:
   the PREFIX-RESOLUTION round (+1, particlesQ032 via the 1131
-  xmlns-declarations retention in lutaml-model 0.8.167 — pinned)
+  xmlns-declarations retention in lutaml 0.8.167 — pinned)
   is also on main; the score line carries both.
 
 - SIMPLE-TYPE-CHILDREN ROUND (2026-11-05, third attempt — the first
@@ -1319,14 +1319,14 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
   (idK/idZ singletons), Particles 6, Schema 3 (schA1/D10 Ruby +
   schG2 #522), Wildcards 3, Element 2, ModelGroups 2, Errata10 1.
 - MODEL-161 REFRESH ROUND (2026-11-03, owner "check all upstream"):
-  lutaml-model 0.8.157 -> 0.8.161, lutaml-store 0.3.3 -> 0.3.8,
+  lutaml 0.8.157 -> 0.8.161, lutaml-store 0.3.3 -> 0.3.8,
   yeptris 0.6.56.1 -> 0.6.59.1 (leptris 1.9.403 and moxml 0.6.2
-  already current). The train carries the lutaml-model#1087 fix:
+  already current). The train carries the lutaml#1087 fix:
   unresolvable include/import/redefine schemaLocations now WARN and
   assemble without the referenced components — anyURI_a001/a002 and
   schD7/schG8 flip (+4; Schema 7->5, DataTypes 12->10). ALL FILINGS
   CLOSED upstream: leptris-rs #25-29+#35, leptris#1936, moxml#510,
-  lutaml-model#1087. Suite 4592/4696 = 97.79%, zero regressions,
+  lutaml#1087. Suite 4592/4696 = 97.79%, zero regressions,
   rspec green. STILL PENDING UPSTREAM: the leptris #35 wave fixes
   ride on libleptris 1.9.404 — the Ruby gem publish has not shipped
   yet (~+15 when it lands). REMAINING (104): Regex 22 (engine-bound
@@ -1367,7 +1367,7 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
   warning is dead at the root. Regex 59 → 30, all engine-bound.
 - FACADE-SILENCE ROUND (2026-10-31, dep refresh): lockfile moxml
   0.5.175 → 0.5.177 (its #513 makes the strict re-check silent on
-  composed schemas — the moxml#510 fix) + lutaml-model 0.8.147 →
+  composed schemas — the moxml#510 fix) + lutaml 0.8.147 →
   0.8.148 (+ yeptris 0.6.51 ride; leptris stays 1.9.394.0 — 1.9.395
   is a UTF-8 performance release, not yet resolving in the lockfile).
   +41 cases at once, zero regressions: Wildcards 26→3, Schema 23→14,
@@ -1474,8 +1474,8 @@ MEASURE: 1.0 = 4669/4696 (unchanged, byte-stable); 1.1 = **5561/6048
 (nightly ledger.yml now measures and checks both readings).
 
 ATTRIBUTION of the 487:
-- lutaml-model-gated ~160: assert/CTA/openContent dropped at parse —
-  FILED lutaml-model#1203; the 1.1 scoreboard rows activate when the
+- lutaml-gated ~160: assert/CTA/openContent dropped at parse —
+  FILED lutaml#1203; the 1.1 scoreboard rows activate when the
   constructs survive a parse (the engine tier evaluates them today
   when fed raw strings — the #556 acceptance).
 - override resolution ~30: our pipeline feeds single documents; the
@@ -1503,9 +1503,9 @@ the reading's version now (LEDGER_VERSION on generate/check).
 ## The upstream-delivery ride (2026-11-26): 159 wins, zero regressions
 
 THE RIDE THE 1.1 CAMPAIGN WAITED FOR: moxml#579 (CTA/openContent
-evaluation) and lutaml-model#1203 (the 1.1 constructs dropped at
+evaluation) and lutaml#1203 (the 1.1 constructs dropped at
 parse) SHIPPED the same day — moxml 0.6.19 + leptris 1.9.446 +
-lutaml-model 0.8.185 adopted after the ride battery (39/39).
+lutaml 0.8.185 adopted after the ride battery (39/39).
 
 - 1.0 ledger: 4669/4696, BYTE-STABLE (zero wins/regressions).
 - 1.1 ledger: 5561 → **5688/6048 (94.06%)** — 159 wins, zero
@@ -1516,12 +1516,12 @@ lutaml-model 0.8.185 adopted after the ride battery (39/39).
   explicitTimezone 4), VC/vc 11. The #298 triage queue SHRINKS by
   the upstream-resolved families; the remaining 360 are its
   re-scoped surface.
-- The lutaml-model floor raise (0.8.156 → 0.8.178, release 1.2.121)
+- The lutaml floor raise (0.8.156 → 0.8.178, release 1.2.121)
   stays valid; the lockfile rides 0.8.185 within the constraint.
 
 ## The model-0.8.187 ride + the full upstream sweep (2026-11-27)
 
-lutaml-model#1215 (OpenContent.any) and #1216 (simpleType assertion)
+lutaml#1215 (OpenContent.any) and #1216 (simpleType assertion)
 SHIPPED overnight in 0.8.186/187 — the lockfile rides 0.8.187 +
 leptris 1.9.448 (battery 39/39; 1.0 byte-stable; 1.1 5688/6048
 zero-drift — conformance-neutral: the flips wait on the evaluation
@@ -1534,7 +1534,7 @@ element refs, the assert020 class), #588 (fixed-value attribute
 false-rejects through attributeGroup refs, simple001), #589
 (xsd:dateTimeStamp semantics, d3_4_28), #590 (xs:override on the
 xsd_set composition path, over001); model-gated filed —
-lutaml-model#1221 (wildcard notNamespace/notQName, 51 Wild cases),
+lutaml#1221 (wildcard notNamespace/notQName, 51 Wild cases),
 #1222 (vc:minVersion/maxVersion drop at parse — the roundtrip erases
 the 1.1 dialect; gates the CTA family and the openContent lane's
 engine compilation even with #1215's any now present).
@@ -1569,7 +1569,7 @@ gates the positional binding in the engine dispatch
 ## The 2026-11-30 wave ride: PIN BACK on leptris, ADOPT the rest (2026-11-30)
 
 The upstream wave closed ALL EIGHT of our filings (moxml #585/#587/
-#588/#589/#590/#594 in 0.6.20-0.6.29; lutaml-model #1221/#1222 in
+#588/#589/#590/#594 in 0.6.20-0.6.29; lutaml #1221/#1222 in
 0.8.188-0.8.195) and shipped ten moxml releases. The ride battery
 EARNED ITS KEEP: the full-latest train (moxml 0.6.29 + model 0.8.195
 + leptris 1.9.456) FAILED the battery — elemT058/elemT071
@@ -1616,7 +1616,7 @@ idI/elemZ016 specs pin the cross-kind line.
 ## The full-1.1 ride (2026-12-01): 113 wins, one honest trade
 
 The upstream claim ("full XSD 1.1 support") rode and VERIFIED:
-moxml 0.6.30 + leptris 1.9.457 + lutaml-model 0.8.195 (all pins
+moxml 0.6.30 + leptris 1.9.457 + lutaml 0.8.195 (all pins
 lifted; battery 39/39 — the elemT058/071 block regression of
 leptris 449-456 is FIXED in 457).
 
@@ -1706,7 +1706,7 @@ unique); every later one carries duplicates.
   idL08x identity shapes, stE069 (fixed + union gYearMonth),
   plus the carried our-stack surface: VC 6, PDecimal 5, Id 33,
   Override wiring 20, the EDT design round 16.
-- Pending ride: moxml 0.6.31 (2026-12-01) + lutaml-model 0.8.196
+- Pending ride: moxml 0.6.31 (2026-12-01) + lutaml 0.8.196
   are published; both read 1.0-neutral (identical failure profile);
   the battery gates the adoption.
 
@@ -1721,7 +1721,7 @@ unique); every later one carries duplicates.
   document AND its include directives — the root is undeclared).
   Component-level vc:* (typeAvailable/typeUnavailable/facet*)
   remains MODEL-GATED: Attribute/Element declarations do not map
-  the vc namespace — filed lutaml-model#1281 (with the
+  the vc namespace — filed lutaml#1281 (with the
   minScale/maxScale gap).
 - **precisionDecimal enters the value spaces**: lexical (decimal
   forms + INF/+INF/-INF/NaN), NUMERIC_BUILTINS + BUILTIN_ANCESTORS
@@ -1751,7 +1751,7 @@ Side wins from the same semantics: CTA 3 (cta0018/0019/0022),
 allGroup s3_3_6v04, dateTimeStamp d3_4_28v04,
 restrictionOfComplexTypes s3_4_6v04. MODEL-GATED remainder:
 vc011/012/014/021/022 (component vc:*) + d3_3_4ii01bi
-(minScale/maxScale) — all filed as lutaml-model#1281; they ride
+(minScale/maxScale) — all filed as lutaml#1281; they ride
 when it ships.
 
 ## The Id remainder round (2026-12-02)
@@ -1804,14 +1804,14 @@ the saxonData/Id family:
 
 MODEL-GATED remainder (2): Id/id040/id043 — `ref` on
 xs:unique/xs:key (constraint by reference, XSD 1.1 §3.11.2) is
-unmapped in the Key/Unique/Keyref models; filed lutaml-model#1285
+unmapped in the Key/Unique/Keyref models; filed lutaml#1285
 (same surface as #1281).
 
 ## The upstream-delivery ride (2026-12-02): the five gates close
 
 16 wins, ZERO regressions (1.0: 4664 → **4667/4696 = 29 failures**;
 1.1: 5812 → **5824/6048 = 95.77%**, true failures 236 → **224**).
-Train: moxml 0.6.32 + lutaml-model 0.8.197 + leptris 1.9.458. ALL
+Train: moxml 0.6.32 + lutaml 0.8.197 + leptris 1.9.458. ALL
 FIVE gating filings CLOSED upstream: moxml#585 (assertion
 evaluation — 10 d3_3_15 assertion cases flip), #590 (override
 composition), #622 (CTA multi-alternative), #625 (openContent
@@ -1867,9 +1867,9 @@ concrete items:
   unbounded wildcard loops on its post-consumption bitmask state
   (wild073's skip-any is the absorbing slot for everything the
   named particles did not take).
-- **wild073 is model-gated**: lutaml-model's All maps NO xs:any
+- **wild073 is model-gated**: lutaml's All maps NO xs:any
   member (XSD 1.1 permits wildcards in all) — filed
-  lutaml-model#1287; the loop machinery above is the consumer
+  lutaml#1287; the loop machinery above is the consumer
   waiting for it. wild068 passes on the current train untouched.
 
 Model-gated filing ledger: #1281 (component vc:* + minScale/
@@ -1883,7 +1883,7 @@ publish).
 
 9 wins, ZERO regressions (1.0 byte-stable 4667/4696; 1.1: 5837 →
 **5846/6048 = 96.66%**, failures 211 → 202). Train: moxml 0.6.34 +
-lutaml-model 0.8.198 (leptris 1.9.458 unchanged).
+lutaml 0.8.198 (leptris 1.9.458 unchanged).
 
 - **All.any landed** (#1287): the NFA's all-member loops consume
   the new member directly — wild073 ×3 + wild072.v1 flip with ZERO
@@ -1900,7 +1900,7 @@ lutaml-model 0.8.198 (leptris 1.9.458 unchanged).
   bump). moxml#632 (CTA false positive ×3) still open.
 - **Harness hardening**: `rescue StandardError` let a
   SystemStackError (over023's mutual xs:override cycle, 0.8.198's
-  unguarded chase — filed lutaml-model#1299) kill a whole shard:
+  unguarded chase — filed lutaml#1299) kill a whole shard:
   50 cases went unmeasured and masqueraded as 5 fake "Override
   wins" in the first reconciliation. The measure now rescues
   SystemStackError per case (an unassessable expected-valid case
@@ -1913,7 +1913,7 @@ lutaml-model 0.8.198 (leptris 1.9.458 unchanged).
 50 wins, ZERO regressions (1.0 stable at 4667/4696; 1.1: 5846 →
 **5888/6048 = 97.40%**, failures 202 → 160). The dependency line
 moves to the CONSOLIDATED lutaml gem: gemspec `lutaml ~> 0.12.0`
-(lutaml-model is gone from our dependency surface — its code ships
+(lutaml is gone from our dependency surface — its code ships
 inside lutaml at 0.12); `require "lutaml"` is the single entry
 (the model classes and Lutaml::Xml::Schema::Xsd all resolve from
 it — the piecemeal `require "lutaml/model"` /
@@ -1931,7 +1931,7 @@ back:
   wave + rides on our value-space/ID machinery.
 
 Dependency notes: `lutaml-store` stays a separate gem (lutaml
-0.12.x does not bundle it); historical `lutaml-model 0.8.x`
+0.12.x does not bundle it); historical `lutaml 0.8.x`
 provenance comments in lib/ are accurate history, not stale
 references. gemspec floors unchanged where already satisfied:
 `lutaml ~> 0.12.0`, `moxml ~> 0.6.0`, `lutaml-store ~> 0.3`.
@@ -2010,7 +2010,7 @@ new-train failures close three ways:
 - **wild046.v1 is MODEL-GATED**: an element carrying an
   `xmlns:*` declaration on ITSELF is dropped at parse (xs:any,
   xs:attribute, xs:anyAttribute alike) — filed lutaml#1606 (the
-  model repo is now lutaml/lutaml; lutaml-model redirects).
+  model repo is now lutaml/lutaml; lutaml redirects).
 
 REMAINING XmlVersions (13): xv009.v02 needs the XML 1.1 Name
 tables (U+2070, astral U+10000-EFFFF are XML 1.1 NameChars — our
