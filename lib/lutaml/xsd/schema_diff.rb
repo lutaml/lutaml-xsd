@@ -47,7 +47,7 @@ module Lutaml
       ].freeze
 
       # Direct element particles exist only on these container shapes;
-      # everything else raises through lutaml-model's method_missing.
+      # everything else raises through lutaml's method_missing.
       ELEMENT_CONTAINERS = [
         Lutaml::Xml::Schema::Xsd::Sequence,
         Lutaml::Xml::Schema::Xsd::Choice,

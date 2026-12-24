@@ -395,7 +395,7 @@ module Lutaml
 
         # A group ref expands to its declaration's container, whose own
         # kind (sequence vs choice vs all) decides the wiring. Imported
-        # documents parse to the lutaml-model container classes —
+        # documents parse to the lutaml container classes —
         # groupO004's xs:all compiled ORDERED before both All classes
         # were wired to the bitmask.
         def compile_container_body(container)

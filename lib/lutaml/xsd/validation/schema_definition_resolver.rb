@@ -16,7 +16,7 @@ module Lutaml
       # typing via xsi:type and derivation closure.
       class SchemaDefinitionResolver
         # Nested particle accessors per container class — all are declared
-        # model attributes (lutaml-model 0.8.114+), so dispatch is by
+        # model attributes (lutaml 0.8.114+), so dispatch is by
         # class rather than duck-typed probing. Sequence/Choice cannot
         # nest xs:all, and only xs:all carries bare elements.
         CONTAINER_NESTED_KINDS = {
@@ -122,7 +122,7 @@ module Lutaml
           @redefined_groups = {}
           @redefined_group_self_refs = {}.compare_by_identity
           # Exact namespaces for PREFIXED ref particles, from the
-          # owning schema's xmlns declarations (lutaml-model 0.8.167
+          # owning schema's xmlns declarations (lutaml 0.8.167
           # retains them — #1131). The prefix IS the semantics: a ref
           # names the declaration its prefix binds, exactly.
           @ref_namespaces = {}.compare_by_identity
@@ -1847,9 +1847,9 @@ module Lutaml
 
         # Exact namespaces for every PREFIXED ref particle in the
         # document, resolved through the document's own xmlns
-        # declarations (lutaml-model 0.8.167+ retains them — #1131).
+        # declarations (lutaml 0.8.167+ retains them — #1131).
         # The prefix IS the semantics: a ref names the declaration its
-        # prefix binds. Documents parsed by older lutaml-models carry
+        # prefix binds. Documents parsed by older lutaml versions carry
         # no declarations and simply contribute nothing.
         #
         # @return [void]
@@ -2037,7 +2037,7 @@ module Lutaml
               index_element(index, element, namespace, :inline, schema)
             end
           end
-          # lutaml-model nests resolved xs:import / xs:include targets
+          # lutaml nests resolved xs:import / xs:include targets
           # as child Schema objects (raw Import models stay for
           # unresolvable locations); their declarations validate too.
           # Only includes pass the includer's namespace down — imports
@@ -2076,7 +2076,7 @@ module Lutaml
 
           # xs:redefine replaces an attributeGroup with a body whose
           # self-reference is the §4.2.2 hook to the ORIGINAL
-          # definition. lutaml-model does NOT chase the redefine
+          # definition. lutaml does NOT chase the redefine
           # target, so the original document is parsed here (relative
           # to the defining file) and indexed; the original
           # declaration is kept for that hook and the redefining body
@@ -2089,7 +2089,7 @@ module Lutaml
 
         # xs:redefine replaces an attributeGroup with a body whose
         # self-reference is the §4.2.2 hook to the ORIGINAL
-        # definition. lutaml-model does NOT chase the redefine
+        # definition. lutaml does NOT chase the redefine
         # target, so the original document is parsed here (relative
         # to the defining file) and indexed; the original
         # declaration is kept for that hook and the redefining body

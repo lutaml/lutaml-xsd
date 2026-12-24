@@ -164,7 +164,7 @@ RSpec.describe Lutaml::Xsd::Validation::SchemaDefinitionResolver do
 
     let(:parent_schema) do
       schema = Lutaml::Xml::Schema::Xsd.parse(parent_source)
-      # What lutaml-model builds on include resolution: the no-namespace
+      # What lutaml builds on include resolution: the no-namespace
       # target nested as a child Schema.
       schema.include = [Lutaml::Xml::Schema::Xsd.parse(chameleon_source)]
       schema

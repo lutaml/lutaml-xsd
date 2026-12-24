@@ -66,7 +66,7 @@ module Lutaml
         when :marshal
           # Clear lazy XML element references that hold non-serializable
           # adapter nodes throughout the object graph.
-          # lutaml-model's :lazy import_declaration_plan mode stores
+          # lutaml's :lazy import_declaration_plan mode stores
           # XmlElement references (containing XML adapter nodes) on every
           # model instance during deserialization.
           clear_pending_plan_references(schema)

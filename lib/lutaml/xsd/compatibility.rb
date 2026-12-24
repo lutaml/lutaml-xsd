@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-# Compatibility aliases for XSD element classes moved to lutaml-model
+# Compatibility aliases for XSD element classes moved to lutaml
 #
 # This module provides backward compatibility for code that references
 # Lutaml::Xsd::* classes (which were the old XSD element classes
-# before XSD parsing was moved to lutaml-model as Lutaml::Xml::Schema::Xsd::*)
+# before XSD parsing was moved to lutaml as Lutaml::Xml::Schema::Xsd::*)
 #
 # @deprecated These aliases exist only for backward compatibility with
 #   existing serialized packages. New code should use Lutaml::Xml::Schema::Xsd::*
@@ -12,7 +12,7 @@
 
 module Lutaml
   module Xsd
-    # Aliases for XSD element classes now in lutaml-model
+    # Aliases for XSD element classes now in lutaml
     # These allow old serialized packages to be loaded
 
     # Schema structure classes

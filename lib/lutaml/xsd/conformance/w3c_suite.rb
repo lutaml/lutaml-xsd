@@ -284,7 +284,7 @@ module Lutaml
         end
 
         # Runs the production pipeline over the selected cases. Cases run
-        # in one process per call — lutaml-model's global schema cache
+        # in one process per call — lutaml's global schema cache
         # grows per parse and the full suite OOMs a single invocation;
         # drive it through offset/limit batches. `version` selects the
         # expectation for version-split cases (the DEFAULT_VERSION

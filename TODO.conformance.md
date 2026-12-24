@@ -131,8 +131,8 @@ engine-refresh, IC value-space, IC field-resolution, facade-silence,
 regex-semantics, redefine-refresh, gmonth-refresh, digit-vintage,
 stgh-refresh, group-ref, attribute-group-redefine,
 notation-length and ref-namespace rounds; moxml
-0.6.2 (gemspec floor `~> 0.6.0` per the owner — the 0.6 line drops
-the Opal surface), lutaml
+0.6.2 (gemspec floor `~> 0.6.0` per the owner — the 0.6 line is
+breaking), lutaml
 0.8.157 (gemspec floor `~> 0.8.156` per the owner; the lockfile is
 no longer committed — measurements resolve fresh), engine leptris
 1.9.402.0. The 1.9.402/0.6.2/0.8.157 ride costs 8 net: engine
@@ -358,7 +358,7 @@ tuple keys, node-set field violations and absent-field rows handled, cross-eleme
   substitution admission).
 - GMONTH REFRESH ROUND (2026-10-31): lockfile leptris 1.9.397.0 →
   1.9.398.0, lutaml 0.8.149 → 0.8.151 (yeptris 0.6.52 ride;
-  moxml STAYS 0.5.178 — the 0.6.0 line is breaking (Opal removal) and
+  moxml STAYS 0.5.178 — the 0.6.0 line is breaking and
   the gemspec floor `~> 0.5.147` excludes it; a floor bump is an
   OWNER DECISION and has no semantic gain for us). The train carried
   two more of OUR filings: leptris#1936's gMonth leg (both spellings

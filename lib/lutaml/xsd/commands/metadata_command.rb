@@ -67,7 +67,7 @@ module Lutaml
               raw_metadata = validation.metadata
             end
 
-            # Filter out internal lutaml-model fields
+            # Filter out internal lutaml fields
             metadata = raw_metadata.reject do |k, _|
               k.to_s.start_with?("_") || k == :using_default
             end

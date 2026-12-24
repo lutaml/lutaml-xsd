@@ -23,7 +23,7 @@ module Lutaml
         # @see docs/JING_ALGORITHM_PORTING_GUIDE.md Content Model Validation
         class ContentModelValidationRule < ValidationRule
           # Types whose particle accessors type_particles reads — all are
-          # declared model attributes (lutaml-model 0.8.114+).
+          # declared model attributes (lutaml 0.8.114+).
           COMPLEX_PARTICLE_TYPES = [
             Lutaml::Xml::Schema::Xsd::ComplexType,
             Lutaml::Xml::Schema::Xsd::ExtensionComplexContent,

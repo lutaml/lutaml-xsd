@@ -186,7 +186,7 @@ RSpec.describe Lutaml::Xsd::Validation::Rules::AttributeValidationRule,
   end
 end
 
-# Whether lutaml-model maps the complexType-level anyAttribute; older
+# Whether lutaml maps the complexType-level anyAttribute; older
 # parses expose no accessor and types carrying the wildcard keep the
 # pre-wildcard behavior.
 COMPLEX_WILDCARD_MAPPED = begin

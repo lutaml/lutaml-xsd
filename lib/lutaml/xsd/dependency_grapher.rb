@@ -197,7 +197,7 @@ module Lutaml
       def extract_type_references(definition)
         # The type index also holds attributeGroup declarations whose
         # shapes lack the derivation accessors (raising through
-        # lutaml-model's method_missing) — types and elements carry
+        # lutaml's method_missing) — types and elements carry
         # the reference edges.
         refs = []
 

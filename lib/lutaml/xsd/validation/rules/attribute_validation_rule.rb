@@ -1462,7 +1462,7 @@ module Lutaml
             end
           end
 
-          # Whether the loaded lutaml-model parses xs:anyAttribute on
+          # Whether the loaded lutaml parses xs:anyAttribute on
           # complexType (the mapping landed after 0.8.121); probed once
           # with a minimal schema.
           def complex_type_wildcard_support?

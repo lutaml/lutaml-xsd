@@ -134,7 +134,7 @@ namespace :conformance do
          "(W3C_SCHEMA_VERSION=1.1 selects the 1.1 expectations for " \
          "version-split cases; batch files land in tmp/w3c_batch_11/)"
     task run: "conformance:w3c:setup" do
-      # One process per batch: lutaml-model's global schema cache grows
+      # One process per batch: lutaml's global schema cache grows
       # per parse and the full suite OOMs a single invocation.
       require "lutaml/xsd"
       require "json"

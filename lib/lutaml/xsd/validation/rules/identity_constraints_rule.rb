@@ -32,7 +32,7 @@ module Lutaml
 
           # Container member accessors by CLASS — the parsed All
           # currently maps only element (the xs:any member is a
-          # lutaml-model gap, #1287) and Choice maps no all, so the
+          # lutaml gap, #1287) and Choice maps no all, so the
           # walk must not probe accessors the class does not carry.
           CONTAINER_MEMBER_KINDS = {
             "Lutaml::Xml::Schema::Xsd::Sequence" =>
@@ -1054,7 +1054,7 @@ module Lutaml
           end
 
           # Keyref `refer` as a string; nil when the model left it
-          # unmapped (UninitializedClass — a lutaml-model mapping gap for
+          # unmapped (UninitializedClass — a lutaml mapping gap for
           # `map_attribute :refer`).
           def refer_name(constraint)
             refer = constraint.refer

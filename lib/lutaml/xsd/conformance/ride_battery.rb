@@ -104,7 +104,7 @@ module Lutaml
             require "lutaml/xsd/conformance/w3c_suite"
             puts "moxml \#{Gem::Specification.find_by_name('moxml').version} " \\
               "leptris \#{Gem::Specification.find_by_name('leptris').version} " \\
-              "lutaml-model \#{Gem::Specification.find_by_name('lutaml-model').version}"
+              "lutaml \#{Gem::Specification.find_by_name('lutaml').version}"
             Lutaml::Xsd::Conformance::RideBattery.run
           RUBY
 

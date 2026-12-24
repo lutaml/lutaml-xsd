@@ -68,7 +68,7 @@ module Lutaml
                                  :simple_content, :sequence, :choice, :all,
                                  :group, :restriction)
 
-        # lutaml-model maps xs:all's occurrence bounds from the Ruby
+        # lutaml maps xs:all's occurrence bounds from the Ruby
         # attribute names (`min_occurs`) instead of the XML ones, so
         # minOccurs/maxOccurs on xs:all deserialize as nil. Re-map with
         # the XML names until the upstream mapping is fixed.
