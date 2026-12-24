@@ -14,7 +14,7 @@ module Lutaml
       DRAFT = "https://json-schema.org/draft/2020-12/schema"
 
       # Nested particle accessors per container class — declared model
-      # attributes on lutaml-model 0.8.114+ (xs:all cannot nest, and
+      # attributes on lutaml 0.8.114+ (xs:all cannot nest, and
       # only complexType/extension/restriction carry one level of
       # sequence/choice/all).
       PARTICLE_KINDS_BY_CLASS = {

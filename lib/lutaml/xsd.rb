@@ -84,7 +84,7 @@ require_relative "xsd/cli"
 module Lutaml
   module Xsd
     # Public parsing entry point, as documented across docs/*.adoc.
-    # Delegates to lutaml-model's XML Schema parser. BOM-encoded
+    # Delegates to lutaml's XML Schema parser. BOM-encoded
     # content (the suite's UTF-16 files) decodes first.
     #
     # @param xsd [String] XSD content

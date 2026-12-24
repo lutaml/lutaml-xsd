@@ -321,7 +321,7 @@ module Lutaml
             # document can supply a foreign namesake. The owner probe
             # is GLOBAL-only: a ref names a global declaration, and an
             # inline namesake must not satisfy it. A RETAINED prefix
-            # map (lutaml-model 0.8.167+, #1131) resolves the ref
+            # map (lutaml 0.8.167+, #1131) resolves the ref
             # EXACTLY — the prefix is the semantics.
             exact_ns = repository&.ref_namespace(particle)
             declaration =

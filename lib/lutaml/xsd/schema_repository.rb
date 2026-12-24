@@ -39,10 +39,10 @@ module Lutaml
       # Internal state (not serialized)
       attr_reader :lazy_load
 
-      # Process-wide serialization around mutations of lutaml-model's
+      # Process-wide serialization around mutations of lutaml's
       # global processed_schemas cache. Repository readers use their
       # scoped snapshots; the global cache remains a compatibility
-      # transport for lutaml-model's nested import/include resolution.
+      # transport for lutaml's nested import/include resolution.
       GLOBAL_CACHE_MONITOR = Monitor.new
 
       class << self
@@ -102,7 +102,7 @@ module Lutaml
         end
       end
 
-      # Some lutaml-model deserialization paths construct instances
+      # Some lutaml deserialization paths construct instances
       # without running the custom initialize, so every piece of
       # internal state is nil-safe at the read boundary (#175: a
       # dependent-lane bundle hit "undefined method 'exists?' for
@@ -1265,7 +1265,7 @@ module Lutaml
 
       # Walk the imported/included/redefined schema graph and register
       # nested schema objects under this repository's ownership. Nested
-      # documents are the same objects lutaml-model stores in the
+      # documents are the same objects lutaml stores in the
       # process-global cache; their source path is recovered by identity.
       #
       # @param schema [Lutaml::Xml::Schema::Xsd::Schema]

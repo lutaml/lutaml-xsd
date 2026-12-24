@@ -110,7 +110,7 @@ RSpec.describe Lutaml::Xsd::Validation::Rules::TypeValidationRule do
   end
 end
 
-# Whether lutaml-model maps the nested xs:simpleType inside xs:list;
+# Whether lutaml maps the nested xs:simpleType inside xs:list;
 # unmapped models keep inline item types unchecked.
 LIST_SIMPLETYPE_MAPPED = begin
   probe = Lutaml::Xml::Schema::Xsd.parse(

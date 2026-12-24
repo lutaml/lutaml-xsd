@@ -3,7 +3,7 @@
 module Lutaml
   module Xsd
     # Handles serialization of parsed Schema objects for package resolution
-    # Uses lutaml-model's built-in to_yaml/from_yaml methods
+    # Uses lutaml's built-in to_yaml/from_yaml methods
     class SchemaResolver
       # Serialize all schemas from a repository
       # @param repository [SchemaRepository] Repository with parsed schemas

@@ -4,7 +4,7 @@ require "spec_helper"
 require "lutaml/xsd"
 require "lutaml/xsd/validation/validator"
 
-# Whether lutaml-model maps the keyref `refer` attribute; when unmapped
+# Whether lutaml maps the keyref `refer` attribute; when unmapped
 # (UninitializedClass) dangling keyrefs cannot be detected and the rule
 # degrades to valid.
 REFER_MAPPED = begin

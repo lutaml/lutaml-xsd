@@ -143,7 +143,7 @@ module Lutaml
         "::#{@module_name}::#{info[:module]}::#{info[:class_name]}"
       end
 
-      # lutaml-model resolves String attribute types lazily, so a
+      # lutaml resolves String attribute types lazily, so a
       # forward reference to a class defined later in the same file
       # (or a mutual reference cycle) is valid as a quoted constant
       # path.

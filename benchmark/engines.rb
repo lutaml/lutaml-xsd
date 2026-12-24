@@ -55,7 +55,7 @@ puts measure("engine_xpath_elements") { doc.xpath("//*[local-name() = 'element']
 # Engine-level serialize
 puts measure("engine_serialize") { doc.to_xml }
 
-# Schema pipeline parse (lutaml-model over Moxml)
+# Schema pipeline parse (lutaml over Moxml)
 Lutaml::Xml::Schema::Xsd.parse(corpus) # warm autoloads/registration
 schema = nil
 puts measure("pipeline_schema_parse") { schema = Lutaml::Xml::Schema::Xsd.parse(corpus) }
