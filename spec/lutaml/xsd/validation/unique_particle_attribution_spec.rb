@@ -309,6 +309,7 @@ RSpec.describe "UPA validation wiring" do
     result = run_job
 
     expect(result.valid?).to be(true)
+    expect(result.errors.map(&:code)).not_to include("engine_validation")
   end
 
   context "when validate_upa is disabled" do
