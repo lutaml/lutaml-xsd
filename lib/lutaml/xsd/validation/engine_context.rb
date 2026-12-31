@@ -117,9 +117,13 @@ module Lutaml
               return nil
             end
 
-            CompiledSchema.new(
-              compiled, nil, set_element_names(context, paths)
-            )
+            names = set_element_names(context, paths)
+            if engine_handle_unusable?(compiled, names)
+              compiled.release if compiled.is_a?(Moxml::XSD::Schema)
+              return nil
+            end
+
+            CompiledSchema.new(compiled, nil, names)
           rescue Moxml::NotImplementedError, NoMethodError
             raise
           rescue StandardError
@@ -273,11 +277,38 @@ module Lutaml
                 .select { |element| element.name.to_s.match?(/\S/) }
                 .map(&:name)
             end
+            if engine_handle_unusable?(compiled, info[:element_names])
+              compiled.release if compiled.is_a?(Moxml::XSD::Schema)
+              return nil
+            end
             CompiledSchema.new(
               compiled, info[:target_namespace], info[:element_names]
             )
           rescue StandardError
             nil
+          end
+
+          # moxml's compile gate refutes the engine compile errors it
+          # cannot trust (UPA, pattern facets, ...) and hands the
+          # handle back with compile_error nil (moxml#916). A rejected
+          # engine compile leaves an empty declaration table, and
+          # validating against such a handle emits spurious "not
+          # declared (strict)" findings for roots the source declares
+          # (the schema's own UPA findings stay Ruby warnings). A
+          # handle that recognized no declaration at all while the
+          # source declares top-level elements is unusable — those
+          # schemas stay Ruby-decided.
+          #
+          # @param compiled [Moxml::XSD::Schema]
+          # @param element_names [Array<String>] source top-level elements
+          # @return [Boolean]
+          def engine_handle_unusable?(compiled, element_names)
+            return false if element_names.empty?
+
+            count = compiled.declarations
+            !count.nil? && count.zero?
+          rescue StandardError
+            false
           end
 
           def inspect_schema(context, source)

@@ -80,4 +80,46 @@ RSpec.describe "engine validation fallback" do
     expect(codes).not_to include("engine_validation")
     expect(codes).not_to include("engine_validation_unavailable")
   end
+
+  it "keeps the engine inert for a schema the engine refuses to compile",
+     if: Lutaml::Xsd::Validation::EngineContext
+       .xsd_supported?(Moxml::Context.new) do
+    ambiguous_xsd = <<~XML
+      <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+        <xs:element name="r">
+          <xs:complexType>
+            <xs:choice>
+              <xs:element name="a"/>
+              <xs:element name="a"/>
+            </xs:choice>
+          </xs:complexType>
+        </xs:element>
+      </xs:schema>
+    XML
+    ambiguous_schema = Lutaml::Xml::Schema::Xsd.parse(ambiguous_xsd)
+    ambiguous_repository = Class.new do
+      def initialize(schema)
+        @schema = schema
+      end
+
+      def all_schemas
+        { nil => @schema }
+      end
+    end.new(ambiguous_schema)
+
+    context = Lutaml::Xsd::Validation::EngineContext.compile(
+      ambiguous_repository,
+    )
+
+    expect(context.supported?).to be(false)
+    job = Lutaml::Xsd::Validation::ValidationJob.new(
+      xml_content: "<r><a/></r>",
+      repository: ambiguous_repository,
+      rule_registry: rule_registry,
+      config: config,
+    )
+    result = job.execute
+    expect(result.valid?).to be(true)
+    expect(result.errors.map(&:code)).not_to include("engine_validation")
+  end
 end
